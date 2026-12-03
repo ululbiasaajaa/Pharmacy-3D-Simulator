@@ -20,7 +20,7 @@ Waktu: 1 menit permainan = 2 detik nyata pada 1× (hari kerja ±24 menit nyata).
 | Obat bebas (produk tertentu) | Tambahkan produk & jumlah yang diminta | idem | idem |
 | Resep / tebus ulang | Wizard resep | Penjualan + jasa resep, XP | Validasi gagal: penalti kecil, harus diperbaiki |
 | Tanya ketersediaan | Jawab sesuai stok layak (rak + gudang) | Reputasi +, kadang membeli | Reputasi −1,5 |
-| Informasi umum | Pilih jawaban tepat | XP | Reputasi −1 |
+| Informasi umum | Pilih jawaban tepat (urutan opsi diacak per pasien) | XP | Reputasi −1 |
 | Racikan | Terima pesanan → kerjakan di lab → kasir | Harga racikan + jasa | Ulangi; bahan terbuang |
 | Pembatal | Saat di kasir pasien membatalkan → batalkan transaksi | Pergi tanpa kecewa | Tidak dapat dibayar |
 
@@ -57,7 +57,10 @@ Pembayaran di muka; batal sebelum dikirim = refund penuh. Relasi naik menjadi *b
 
 ## Peracikan
 
-3 skenario latihan (salep seng oksida, bedak salisil, serbuk terbagi vitamin C — yang terakhir butuh peralatan level 1). Penilaian: penimbangan dalam toleransi (±4–6%), urutan langkah, kualitas gerus/campur (mini‑game ritme), jumlah bungkus, wadah, etiket. Gagal kritis = ulangi; bahan yang ditimbang tetap terpakai.
+3 skenario latihan (salep seng oksida, bedak salisil, serbuk terbagi vitamin C — yang terakhir butuh peralatan level 1). Penilaian: penimbangan dalam toleransi (±4–6%), urutan langkah, kualitas gerus/campur (mini‑game ritme), pertanyaan teknik, jumlah bungkus, wadah, etiket. Gagal kritis = ulangi; bahan yang ditimbang tetap terpakai.
+
+- **Mini-game gerus/campur**: 4 ketukan per langkah (penanda bolak-balik tiap 1,2 detik, ±4–5 detik per langkah). Ketukan yang berjarak < 0,5 detik dari ketukan sebelumnya tidak dihitung (anti-spam).
+- **Pertanyaan teknik**: sebelum gerus, campur, atau bagi, pemain memilih teknik yang benar (mis. levigasi ZnO, asam salisilat ditetesi etanol 95%, puyer dibagi rata setelah homogen). Opsi diacak per pesanan dan dikunci setelah dijawab; penjelasan langsung tampil. Jawaban salah/tidak dijawab −15 per pertanyaan (tidak kritis). Isi teknik ditinjau pengguna (mahasiswa farmasi).
 
 ## Pegawai
 

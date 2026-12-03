@@ -11,8 +11,10 @@ import { InventoryPanel } from '@/components/panels/InventoryPanel';
 import { SettingsForm } from '@/components/screens/SettingsForm';
 import { resetAiAvailability } from '@/services/ai/aiService';
 import { openPharmacy } from '@/domain/simulation';
-import { spawnPatient } from '@/domain/patients';
+import { callNextPatient, spawnPatient } from '@/domain/patients';
 import { receiveBatch } from '@/domain/inventory';
+import { optionOrder } from '@/domain/optionOrder';
+import { INFO_TOPICS } from '@/data/medicines';
 
 function startGame() {
   useUi.getState().reset();
@@ -82,6 +84,23 @@ describe('Alur pelayanan obat bebas lewat UI', () => {
       fireEvent.click(btn);
     });
     expect(useGame.getState().game!.money).toBe(before + 4_000);
+  });
+});
+
+describe('Kuis informasi', () => {
+  it('opsi tampil teracak sesuai optionOrder dan jawaban benar dinilai benar', async () => {
+    const id = useGame.getState().act((s) => {
+      const p = spawnPatient(s, { category: 'info', scripted: true })!;
+      callNextPatient(s, p.id);
+      return p.id;
+    })!;
+    render(<ServicePanel />);
+    const p = useGame.getState().game!.patients.find((x) => x.id === id)!;
+    const topic = INFO_TOPICS.find((t) => t.id === p.infoTopicId)!;
+    const shown = screen.getAllByTestId(/^info-option-/).map((b) => b.textContent);
+    expect(shown).toEqual(optionOrder(p.id + topic.id, topic.options.length).map((i) => topic.options[i]));
+    fireEvent.click(screen.getByRole('button', { name: topic.options[topic.correct] }));
+    expect(await screen.findByText(/Tepat\./)).toBeInTheDocument();
   });
 });
 

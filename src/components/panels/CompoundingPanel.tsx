@@ -3,6 +3,7 @@ import { act } from '@/stores/gameStore';
 import { useUi } from '@/stores/uiStore';
 import { Badge, Button, Callout, Empty, Modal, NumberStepper, ProgressBar } from '@/components/ui/primitives';
 import { FeatureLock, SimNote, useFeedback, useGameState } from './shared';
+import { TechniqueQuestion } from './TechniqueQuestion';
 import {
   createCompoundingOrder,
   findRecipe,
@@ -15,6 +16,7 @@ import {
 } from '@/domain/compounding';
 import { stockOf } from '@/domain/inventory';
 import { getEffects } from '@/domain/core';
+import { RHYTHM, acceptTap, markerPos, scoreTap } from '@/domain/rhythm';
 import { RECIPES, STEP_LABELS } from '@/data/recipes';
 import { audio } from '@/services/audio/audioEngine';
 import type { CompoundingAttempt, CompoundingRecipe, CompoundingStep } from '@/domain/types';
@@ -98,11 +100,12 @@ function WeighStation({ recipe, weighed, onWeighed, precision }: { recipe: Compo
   );
 }
 
-/** Mini-game ritme: klik saat indikator berada di zona hijau. */
+/** Mini-game ritme: klik saat indikator berada di zona hijau (aturan di domain/rhythm). */
 function RhythmStation({ label, verb, onDone }: { label: string; verb: string; onDone: (quality: number) => void }) {
   const [t, setT] = useState(0);
   const [hits, setHits] = useState<number[]>([]);
   const start = useRef(performance.now());
+  const lastTap = useRef<number | null>(null);
   useEffect(() => {
     let raf = 0;
     const loop = () => {
@@ -112,10 +115,17 @@ function RhythmStation({ label, verb, onDone }: { label: string; verb: string; o
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, []);
-  const v = (Math.sin(t * 3.2) + 1) / 2;
-  const total = 10;
+  const v = markerPos(t);
+  const total = RHYTHM.taps;
   const press = () => {
-    const score = v >= 0.7 ? 1 : v >= 0.45 ? 0.5 : 0;
+    const now = (performance.now() - start.current) / 1000;
+    // Anti-spam: ketukan yang terlalu rapat tidak dihitung.
+    if (!acceptTap(lastTap.current, now)) {
+      audio.play('click');
+      return;
+    }
+    lastTap.current = now;
+    const score = scoreTap(markerPos(now));
     audio.play(score ? 'grind' : 'click');
     const next = [...hits, score];
     setHits(next);
@@ -125,13 +135,13 @@ function RhythmStation({ label, verb, onDone }: { label: string; verb: string; o
     <div className="rounded-xl border border-ink-600 bg-ink-850 p-3">
       <div className="mb-2 text-sm font-medium">{label}</div>
       <div className="relative h-6 overflow-hidden rounded bg-ink-700">
-        <div className="absolute inset-y-0 right-0 w-[30%] bg-emerald-700/70" aria-hidden />
-        <div className="absolute inset-y-0 right-[30%] w-[25%] bg-amber-700/50" aria-hidden />
+        <div className="absolute inset-y-0 right-0 bg-emerald-700/70" style={{ width: `${(1 - RHYTHM.green) * 100}%` }} aria-hidden />
+        <div className="absolute inset-y-0 bg-amber-700/50" style={{ right: `${(1 - RHYTHM.green) * 100}%`, width: `${(RHYTHM.green - RHYTHM.amber) * 100}%` }} aria-hidden />
         <div className="absolute inset-y-0 w-1.5 bg-white" style={{ left: `calc(${v * 100}% - 3px)` }} aria-hidden />
       </div>
       <div className="mt-2 flex items-center justify-between">
         <span className="text-muted text-xs">
-          Ketukan {hits.length}/{total} · klik saat penanda di zona hijau
+          Ketukan {hits.length}/{RHYTHM.taps} · klik saat penanda di zona hijau
         </span>
         <Button variant="primary" onClick={press} disabled={hits.length >= total} data-testid={`rhythm-${verb}`}>
           {verb}
@@ -162,6 +172,12 @@ function Workbench({ orderId }: { orderId: string }) {
   };
   const allSteps: CompoundingStep[] = ['weigh', 'grind', 'mix', 'divide', 'container', 'label'];
   const stepsAvailable = allSteps.filter((s) => s !== 'divide' || recipe.divideInto);
+  // Pertanyaan teknik untuk langkah aktif (gerus/campur/bagi): stasiunnya baru tampil setelah dijawab.
+  const check = active === 'grind' || active === 'mix' || active === 'divide' ? recipe.techniqueChecks?.find((c) => c.step === active) : undefined;
+  const checkAnswer = check ? attempt.techniqueAnswers?.[check.id] : undefined;
+  const stationReady = !check || checkAnswer !== undefined;
+  const answerCheck = (id: string, orig: number) =>
+    setAttempt((a) => (a.techniqueAnswers?.[id] !== undefined ? a : { ...a, techniqueAnswers: { ...a.techniqueAnswers, [id]: orig } }));
 
   if (order.status === 'completed') {
     return <Callout tone="success">Racikan selesai dengan nilai {order.score}. {order.patientId ? 'Pasien menuju kasir.' : ''}</Callout>;
@@ -235,9 +251,10 @@ function Workbench({ orderId }: { orderId: string }) {
             </div>
           </div>
         )}
-        {active === 'grind' && <RhythmStation key="grind" label="Gerus serbuk di mortir dengan stamper." verb="Gerus" onDone={(q) => markDone('grind', { grindQuality: q })} />}
-        {active === 'mix' && <RhythmStation key="mix" label="Campur bahan secara bertahap hingga homogen." verb="Aduk" onDone={(q) => markDone('mix', { mixQuality: q })} />}
-        {active === 'divide' && (
+        {check && <TechniqueQuestion key={check.id} check={check} seed={order.id + check.id} answer={checkAnswer} onAnswer={(orig) => answerCheck(check.id, orig)} />}
+        {active === 'grind' && stationReady && <RhythmStation key="grind" label="Gerus serbuk di mortir dengan stamper." verb="Gerus" onDone={(q) => markDone('grind', { grindQuality: q })} />}
+        {active === 'mix' && stationReady && <RhythmStation key="mix" label="Campur bahan secara bertahap hingga homogen." verb="Aduk" onDone={(q) => markDone('mix', { mixQuality: q })} />}
+        {active === 'divide' && stationReady && (
           <div className="flex items-center gap-3 rounded-xl border border-ink-600 p-3">
             <span className="text-sm">Jumlah bungkus</span>
             <NumberStepper value={attempt.divideCount ?? 0} min={0} max={30} onChange={(v) => setAttempt((a) => ({ ...a, divideCount: v }))} label="Jumlah bungkus" />

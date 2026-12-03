@@ -388,6 +388,18 @@ export interface CompoundingIngredient {
 
 export type CompoundingStep = 'weigh' | 'grind' | 'mix' | 'divide' | 'container' | 'label';
 
+/** Pertanyaan teknik farmasi yang dijawab sebelum langkah gerus/campur/bagi. */
+export interface TechniqueCheck {
+  id: string;
+  step: 'grind' | 'mix' | 'divide';
+  question: string;
+  /** Opsi dalam urutan data; urutan tampil selalu diacak (lihat domain/optionOrder). */
+  options: string[];
+  /** Indeks opsi benar pada `options`. */
+  correct: number;
+  explanation: string;
+}
+
 export interface CompoundingRecipe {
   id: string;
   name: string;
@@ -401,6 +413,7 @@ export interface CompoundingRecipe {
   price: number;
   requiredEquipmentLevel: number;
   disclaimer: string;
+  techniqueChecks?: TechniqueCheck[];
 }
 
 export type CompoundingOrderStatus = 'pending' | 'in-progress' | 'completed' | 'failed' | 'cancelled';
@@ -426,6 +439,8 @@ export interface CompoundingAttempt {
   container: string | null;
   labelText: string;
   divideCount?: number;
+  /** Jawaban pertanyaan teknik: id pertanyaan → indeks opsi asli. */
+  techniqueAnswers?: Record<string, number>;
 }
 
 // ---------------------------------------------------------------- Pegawai
