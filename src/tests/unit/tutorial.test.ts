@@ -85,7 +85,28 @@ describe('Pelajaran 1: Pelayanan Obat Bebas', () => {
     completeSale(s, p.saleId!, 'cash');
     evaluateLesson(s);
     expect(s.lessons.completed).toContain('lesson-otc');
-    expect(s.lessons.feedback.at(-1)!.lines.join(' ')).toMatch(/Tepat/);
+    expect(s.stats.otcCasesTepat).toBe(1);
+    const lines = s.lessons.feedback.at(-1)!.lines;
+    expect(lines).toContain('Kasus swamedikasi dinilai Tepat.');
+    expect(lines.some((l) => /kasus swamedikasi dinilai Tepat\. Tinjau/.test(l))).toBe(false);
+  });
+
+  it('kasus yang belum tepat memberi baris umpan balik peninjauan, bukan baris Tepat', () => {
+    const s = newState('learning', { open: true });
+    startLesson(s, 'lesson-otc');
+    const p = s.patients.find((x) => x.scripted)!;
+    callNextPatient(s, p.id);
+    // Tanpa anamnesis dan tanpa informasi obat: nilai di bawah ambang Tepat.
+    addToPatientCart(s, p.id, 'pct-500', 1);
+    const r = decideOtc(s, p.id, { decision: 'beri', pio: [] });
+    expect(r.ok && r.value!.predikat).not.toBe('tepat');
+    completeSale(s, p.saleId!, 'cash');
+    evaluateLesson(s);
+    expect(s.lessons.completed).toContain('lesson-otc');
+    expect(s.stats.otcCasesTepat).toBe(0);
+    const lines = s.lessons.feedback.at(-1)!.lines;
+    expect(lines).toContain('0 dari 1 kasus swamedikasi dinilai Tepat. Tinjau umpan balik kasus untuk melihat yang terlewat.');
+    expect(lines).not.toContain('Kasus swamedikasi dinilai Tepat.');
   });
 
   it('langkah tutorial "Layani pasien" mengajak bertanya sebelum memilih obat', () => {
