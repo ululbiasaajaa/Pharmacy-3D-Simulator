@@ -1,6 +1,7 @@
 import { SCHEMA_VERSION } from '@/domain/newGame';
 import { DEFAULT_VARIANT } from '@/data/otcCases';
 import { MEDICINES } from '@/data/medicines';
+import { SUPPLIERS } from '@/data/suppliers';
 
 type Raw = Record<string, unknown>;
 
@@ -52,6 +53,16 @@ const MIGRATIONS: Record<number, (s: Raw) => Raw> = {
       const products = arr(sp.products)
         .map((pr) => (pr.medicineId === OLD ? { ...pr, medicineId: NEW } : pr))
         .filter((pr) => (seen.has(pr.medicineId as string) ? false : (seen.add(pr.medicineId as string), true)));
+      // Sinkronkan dengan data pemasok terkini: tambahkan produk katalog yang belum ada (harga lama tidak diubah).
+      const def = SUPPLIERS.find((d) => d.id === sp.id);
+      if (def) {
+        for (const pr of def.products) {
+          if (!seen.has(pr.medicineId) && catalog.has(pr.medicineId)) {
+            seen.add(pr.medicineId);
+            products.push({ ...pr });
+          }
+        }
+      }
       return { ...sp, products };
     });
     const patients = arr(s.patients).map((p) => {

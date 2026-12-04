@@ -118,6 +118,18 @@ describe('migrasi 1→2', () => {
     expect(parsed.dayStart.stats.referralsCorrect).toBe(0);
   });
 
+  it('menambahkan produk pemasok yang belum ada tanpa mengubah harga lama', () => {
+    const raw = legacyState();
+    const sup = (raw.suppliers as { id: string; products: { medicineId: string; unitCost: number }[] }[])[0];
+    const removed = sup.products.pop()!;
+    const kept = sup.products[0];
+    kept.unitCost = 12345;
+    const parsed = migrate(raw) as unknown as GameState;
+    const out = parsed.suppliers.find((x) => x.id === sup.id)!;
+    expect(out.products.some((p) => p.medicineId === removed.medicineId)).toBe(true);
+    expect(out.products.find((p) => p.medicineId === kept.medicineId)!.unitCost).toBe(12345);
+  });
+
   it('simpanan skema 2 tidak berubah oleh migrate', () => {
     const s = JSON.parse(JSON.stringify(newState())) as Record<string, unknown>;
     expect(migrate(s)).toEqual(s);
