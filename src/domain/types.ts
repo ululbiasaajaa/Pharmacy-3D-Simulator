@@ -629,7 +629,8 @@ export type MissionObjectiveType =
   | 'dispose-expired'
   | 'reach-reputation'
   | 'answer-inquiries'
-  | 'transfer-stock';
+  | 'transfer-stock'
+  | 'refer-patients';
 
 export interface MissionObjective {
   type: MissionObjectiveType;

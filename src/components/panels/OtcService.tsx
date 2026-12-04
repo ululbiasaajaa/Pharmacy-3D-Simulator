@@ -3,17 +3,16 @@ import { act } from '@/stores/gameStore';
 import { Badge, Button, Callout, Empty, NumberStepper, inputClass } from '@/components/ui/primitives';
 import { GolonganBadge } from '@/components/ui/GolonganBadge';
 import { useFeedback, useGameState } from './shared';
+import { EvaluationDetails, PREDIKAT_TONE, questionLabel } from './caseText';
 import { addToPatientCart, declineOtc, sendToCheckout } from '@/domain/patients';
 import { removeSaleItem, setSaleItemQty } from '@/domain/pos';
 import { stockOf } from '@/domain/inventory';
 import { tutorialSignal } from '@/domain/guidance';
-import { violationText } from '@/domain/golongan';
 import { answerFor, askAnamnesis, CASE_PREDIKAT_LABELS, counselingOptions, decideOtc, decisionGivesMedicine, findCase, OTC_DECISION_LABELS, requiredPio } from '@/domain/otcCases';
 import { CATEGORY_LABELS as MED_CATEGORY } from '@/data/medicines';
 import { ANAMNESIS_QUESTIONS, type OtcComplaint } from '@/data/otcCases';
-import { monographOf } from '@/data/monographs';
 import { formatMoney } from '@/domain/time';
-import type { AnamnesisQuestionId, CaseEvaluation, CasePredikat, GameState, OtcDecision, Patient } from '@/domain/types';
+import type { AnamnesisQuestionId, CaseEvaluation, GameState, OtcDecision, Patient } from '@/domain/types';
 
 /**
  * Layar pelayanan obat bebas: anamnesis → keputusan → produk → informasi obat → kasir.
@@ -39,26 +38,6 @@ const CONFIRM_LABELS: Partial<Record<OtcDecision, string>> = {
   rujuk: 'Rujuk ke dokter & selesaikan',
   tolak: 'Tolak permintaan & selesaikan',
 };
-
-const PREDIKAT_TONE: Record<CasePredikat, 'success' | 'warn' | 'error'> = {
-  tepat: 'success',
-  'kurang-tepat': 'warn',
-  'tidak-tepat': 'error',
-  berbahaya: 'error',
-};
-
-function questionLabel(id: AnamnesisQuestionId, complaint?: OtcComplaint) {
-  if (id === 'tanda-bahaya' && complaint) return complaint.tandaBahaya;
-  return ANAMNESIS_QUESTIONS.find((q) => q.id === id)?.label ?? id;
-}
-
-/** Teks poin informasi: monografi (`<medId>:<slug>`) atau saran/pengecoh keluhan. */
-function pioText(id: string, complaint?: OtcComplaint) {
-  const fromComplaint = [...(complaint?.saran ?? []), ...(complaint?.pioPengecoh ?? [])].find((x) => x.id === id);
-  if (fromComplaint) return fromComplaint.teks;
-  const medId = id.split(':')[0];
-  return monographOf(medId)?.pio.find((x) => x.id === id)?.teks ?? id;
-}
 
 function ProductPicker({ game, patient, disabled, onResult }: { game: GameState; patient: Patient; disabled?: boolean; onResult: (r: ReturnType<typeof addToPatientCart> | undefined) => void }) {
   const [q, setQ] = useState('');
@@ -158,32 +137,11 @@ function Cart({ game, saleId }: { game: GameState; saleId?: string }) {
 
 /** Umpan balik langsung Mode Pembelajaran setelah kasus diputuskan. */
 function CaseFeedback({ evaluation, complaint, game }: { evaluation: CaseEvaluation; complaint?: OtcComplaint; game: GameState }) {
-  const medName = (id: string) => game.medicines.find((m) => m.id === id)?.name ?? id;
   const e = evaluation;
   return (
     <div className="mb-3" data-testid="case-feedback">
       <Callout tone={PREDIKAT_TONE[e.predikat]} title={`Predikat: ${CASE_PREDIKAT_LABELS[e.predikat]} · nilai ${e.score}`}>
-        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
-          <li>
-            Keputusan: {OTC_DECISION_LABELS[e.keputusan.dipilih]}
-            {e.keputusan.benar ? ' — sudah tepat.' : ` — seharusnya: ${OTC_DECISION_LABELS[e.keputusan.seharusnya]}.`}
-          </li>
-          {e.terlewat.length > 0 && <li>Pertanyaan penting yang terlewat: {e.terlewat.map((q) => questionLabel(q, complaint)).join('; ')}</li>}
-          {e.obatTidakTepat.map((o) => (
-            <li key={o.medicineId}>
-              {o.berbahaya ? 'Berbahaya' : 'Kurang tepat'}: {medName(o.medicineId)} — {o.alasan}
-            </li>
-          ))}
-          {e.obatKurang.length > 0 && <li>Produk yang seharusnya diberikan: {e.obatKurang.map((g) => g.map(medName).join(' atau ')).join('; ')}</li>}
-          {e.pelanggaran.map((v, i) => {
-            const med = game.medicines.find((m) => m.id === v.medicineId);
-            return <li key={`${v.medicineId}-${i}`}>Pelanggaran aturan golongan: {med ? violationText(v, med) : v.medicineId}</li>;
-          })}
-          {e.pioTerlewat.length > 0 && <li>Informasi yang belum disampaikan: {e.pioTerlewat.map((id) => pioText(id, complaint)).join(' · ')}</li>}
-          {e.pioKeliru.length > 0 && <li>Informasi keliru yang disampaikan: {e.pioKeliru.map((id) => pioText(id, complaint)).join(' · ')}</li>}
-        </ul>
-        <p className="mt-2 text-xs">{e.penjelasan}</p>
-        <p className="mt-1 text-[11px] opacity-80">Rujukan: {e.rujukan}</p>
+        <EvaluationDetails evaluation={e} complaint={complaint} game={game} />
       </Callout>
     </div>
   );

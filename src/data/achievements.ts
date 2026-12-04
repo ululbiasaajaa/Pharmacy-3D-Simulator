@@ -18,5 +18,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'a-rev-5m', name: 'Omzet 5 Juta', description: 'Total pendapatan Rp 5.000.000.', stat: 'totalRevenue', threshold: 5_000_000, rewardXp: 150 },
   { id: 'a-rev-50m', name: 'Omzet 50 Juta', description: 'Total pendapatan Rp 50.000.000.', stat: 'totalRevenue', threshold: 50_000_000, rewardXp: 500 },
   { id: 'a-expired-5', name: 'Penjaga Mutu', description: 'Musnahkan 5 batch kedaluwarsa.', stat: 'expiredDisposed', threshold: 5, rewardXp: 80 },
+  { id: 'a-otc-tepat-10', name: 'Swamedikasi Tepat', description: '10 kasus swamedikasi dengan predikat Tepat.', stat: 'otcCasesTepat', threshold: 10, rewardXp: 150 },
   { id: 'a-inquiry-20', name: 'Pusat Informasi', description: 'Jawab 20 pertanyaan ketersediaan.', stat: 'inquiriesAnswered', threshold: 20, rewardXp: 100 },
 ];

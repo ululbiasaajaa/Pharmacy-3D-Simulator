@@ -24,6 +24,18 @@ export const ANAMNESIS_QUESTIONS: { id: AnamnesisQuestionId; label: string }[] =
   { id: 'tanda-bahaya', label: 'Ada tanda bahaya?' },
 ];
 
+/** Frasa pendek tiap pertanyaan untuk ringkasan pola ("2× tidak menanyakan kehamilan/menyusui"). */
+export const ANAMNESIS_SHORT: Record<AnamnesisQuestionId, string> = {
+  'untuk-siapa': 'untuk siapa obatnya',
+  lama: 'lama keluhan',
+  'gejala-lain': 'gejala lain',
+  'obat-lain': 'obat yang sudah diminum',
+  'hamil-menyusui': 'kehamilan/menyusui',
+  'penyakit-lain': 'penyakit lain',
+  alergi: 'alergi obat',
+  'tanda-bahaya': 'tanda bahaya',
+};
+
 export interface OtcVariant {
   id: string;
   /** Bobot kemunculan relatif di antara varian keluhan yang sama. */

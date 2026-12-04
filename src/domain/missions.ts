@@ -18,6 +18,7 @@ const STAT_FOR: Partial<Record<MissionObjectiveType, keyof GameStats>> = {
   'dispose-expired': 'expiredDisposed',
   'answer-inquiries': 'inquiriesAnswered',
   'transfer-stock': 'stockTransfers',
+  'refer-patients': 'referralsCorrect',
 };
 
 export function missionDef(id: string): MissionDef | undefined {

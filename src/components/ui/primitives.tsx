@@ -112,7 +112,7 @@ export function Modal({
   );
 }
 
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: ReactNode; disabled?: boolean; title?: string }[]; value: T; onChange: (id: T) => void }) {
+export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: ReactNode; disabled?: boolean; title?: string; testId?: string }[]; value: T; onChange: (id: T) => void }) {
   return (
     <div className="mb-3 flex flex-wrap gap-1 border-b border-ink-700 pb-2" role="tablist">
       {tabs.map((t) => (
@@ -123,6 +123,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
           aria-selected={value === t.id}
           disabled={t.disabled}
           title={t.title}
+          data-testid={t.testId}
           onClick={() => {
             audio.play('click');
             onChange(t.id);

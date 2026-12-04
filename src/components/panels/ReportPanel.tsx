@@ -3,6 +3,7 @@ import { act } from '@/stores/gameStore';
 import { useUi } from '@/stores/uiStore';
 import { Badge, Button, ConfirmDialog, Empty, Modal, Stat, Tabs } from '@/components/ui/primitives';
 import { useGameState } from './shared';
+import { CaseReview } from './CaseReview';
 import { closeDay, startNextDay } from '@/domain/simulation';
 import { financeSummary } from '@/domain/finance';
 import { itemDisplayName } from '@/domain/compounding';
@@ -86,7 +87,7 @@ function StatusView() {
 export function ReportPanel({ initialTab }: { initialTab?: string }) {
   const game = useGameState();
   const close = useUi((s) => s.closePanel);
-  const [tab, setTab] = useState<'report' | 'status' | 'history'>(game.time.phase === 'closed' && initialTab !== 'status' ? 'report' : 'status');
+  const [tab, setTab] = useState<'report' | 'review' | 'status' | 'history'>(game.time.phase === 'closed' && initialTab !== 'status' ? 'report' : 'status');
   const [confirmClose, setConfirmClose] = useState(false);
   const today = game.reports.find((r) => r.day === game.time.day);
   return (
@@ -121,11 +122,13 @@ export function ReportPanel({ initialTab }: { initialTab?: string }) {
         onChange={setTab}
         tabs={[
           { id: 'report', label: 'Laporan hari ini', disabled: !today },
+          { id: 'review', label: 'Evaluasi pelayanan', disabled: !today, testId: 'tab-case-review' },
           { id: 'status', label: 'Status saat ini' },
           { id: 'history', label: `Riwayat (${game.reports.length})` },
         ]}
       />
       {tab === 'report' && (today ? <ReportView r={today} /> : <Empty>Laporan dibuat saat apotek tutup.</Empty>)}
+      {tab === 'review' && today && <CaseReview records={today.caseReviews ?? []} />}
       {tab === 'status' && <StatusView />}
       {tab === 'history' &&
         (game.reports.length === 0 ? (

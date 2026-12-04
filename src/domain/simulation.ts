@@ -12,6 +12,7 @@ import { cancelSale, findSale } from './pos';
 import { progressOrders } from './procurement';
 import { finishPatient } from './progression';
 import { absAt, minuteOfDay } from './time';
+import { settleCaseLog } from './caseLog';
 import type { GameState } from './types';
 
 /** Evaluasi lintas sistem setelah setiap aksi atau langkah waktu. */
@@ -85,6 +86,10 @@ export function closeDay(s: GameState): Result {
   }
   addLedger(s, 'operational', -operationalCost(s), `Biaya operasional hari ke-${day}`);
 
+  // Evaluasi kasus swamedikasi: reputasi/XP diberikan sekali di sini; hasilnya masuk laporan hari ini.
+  const caseReviews = settleCaseLog(s);
+  s.caseLog = s.caseLog.filter((r) => !r.settled);
+
   const st = s.stats;
   const d0 = s.dayStart.stats;
   const served = st.patientsServed - d0.patientsServed;
@@ -99,6 +104,7 @@ export function closeDay(s: GameState): Result {
       reputationEnd: s.progression.reputation,
       avgWaitMinutes: served > 0 ? (st.totalWaitMinutes - d0.totalWaitMinutes) / Math.max(1, served) : 0,
       errors: st.dispenseErrors - d0.dispenseErrors + (st.fefoViolations - d0.fefoViolations),
+      caseReviews,
     }),
   );
   if (s.reports.length > 120) s.reports.splice(0, s.reports.length - 120);
