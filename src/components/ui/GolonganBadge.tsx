@@ -8,8 +8,8 @@ import { Badge } from './primitives';
  * OOT dan prekursor ditampilkan sebagai lencana teks. Produk non-obat tidak diberi logo.
  */
 export function GolonganBadge({ med, size = 'sm' }: { med: Pick<Medicine, 'golongan' | 'owa' | 'oot' | 'prekursor' | 'peringatan'>; size?: 'sm' | 'md' }) {
-  if (med.golongan === 'non-obat') return null;
-  const info = GOLONGAN_INFO[med.golongan];
+  if (!med.golongan || med.golongan === 'non-obat') return null;
+  const info = GOLONGAN_INFO[med.golongan] ?? GOLONGAN_INFO['non-obat'];
   const px = size === 'md' ? 22 : 16;
   const title = [info.label, med.owa && `OWA (${med.owa.keterangan})`, med.peringatan && `Peringatan ${med.peringatan}`].filter(Boolean).join(' · ');
   return (

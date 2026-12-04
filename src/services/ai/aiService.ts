@@ -114,7 +114,7 @@ export function localPatientLine(s: GameState, p: Patient): string {
   switch (p.category) {
     case 'otc':
     case 'canceller': {
-      if (p.symptom) return `${prefix}${SYMPTOM_PRODUCTS[p.symptom].complaint}. Ada obat yang cocok?`;
+      if (p.complaintId) return `${prefix}${SYMPTOM_PRODUCTS[p.complaintId].complaint}. Ada obat yang cocok?`;
       const req = p.requestedItems[0];
       const med = s.medicines.find((m) => m.id === req?.medicineId);
       return `${prefix}saya mau beli ${req?.qty ?? 1} ${med?.unit ?? ''} ${med?.name ?? 'obat'}.`;

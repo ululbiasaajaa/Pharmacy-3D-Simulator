@@ -107,6 +107,7 @@ export const gameStateSchema = z.looseObject({
   sales: z.array(sale),
   ledger: z.array(ledger),
   reports: z.array(z.looseObject({ day: num })),
+  caseLog: z.array(z.looseObject({ id })).optional(),
   dayStart: z.looseObject({ reputation: num, money: num, stats }),
   compoundingOrders: z.array(z.looseObject({ id, recipeId: z.string(), status: z.string() })),
   employees: z.array(employee),

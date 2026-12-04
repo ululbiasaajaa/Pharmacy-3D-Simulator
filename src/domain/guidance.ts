@@ -18,7 +18,7 @@ function enterTutorialStep(s: GameState) {
   if (!step) return;
   if (step.id === 'serve' && s.time.phase === 'open') {
     const hasScripted = s.patients.some((p) => p.scripted && p.status !== 'done' && p.status !== 'left');
-    if (!hasScripted) spawnPatient(s, { category: 'otc', scripted: true, symptom: 'sakit-kepala' });
+    if (!hasScripted) spawnPatient(s, { category: 'otc', scripted: true, complaintId: 'sakit-kepala' });
   }
 }
 
@@ -116,7 +116,7 @@ function setupLesson(s: GameState, def: LessonDef) {
   switch (def.setup) {
     case 'otc':
       ensureShelfStock(s, 'pct-500', 3);
-      spawnPatient(s, { category: 'otc', scripted: true, symptom: 'sakit-kepala' });
+      spawnPatient(s, { category: 'otc', scripted: true, complaintId: 'sakit-kepala' });
       break;
     case 'rx-basic':
       ensureShelfStock(s, 'amox-500', 3);

@@ -264,7 +264,7 @@ export function employeeResolvePatient(s: GameState, e: Employee, p: Patient) {
   switch (p.category) {
     case 'otc':
     case 'canceller': {
-      const candidates = p.symptom ? SYMPTOM_PRODUCTS[p.symptom].products : p.requestedItems.map((r) => r.medicineId);
+      const candidates = p.complaintId ? SYMPTOM_PRODUCTS[p.complaintId].products : p.requestedItems.map((r) => r.medicineId);
       const productId = candidates.find((id) => stockOf(s, id, 'shelf') > 0);
       if (!productId) {
         const inWarehouse = candidates.some((id) => stockOf(s, id, 'warehouse') > 0);

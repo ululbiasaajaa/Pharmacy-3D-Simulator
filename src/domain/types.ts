@@ -175,8 +175,14 @@ export interface Patient {
   category: PatientCategory;
   /** Ringkasan kebutuhan yang dibaca pemain. */
   need: string;
-  /** Kategori keluhan untuk pasien OTC berbasis gejala. */
-  symptom?: SymptomKey;
+  /** Id keluhan untuk pasien OTC berbasis gejala. */
+  complaintId?: string;
+  /** Id varian kasus (profil pasien) dari keluhan tersebut. */
+  variantId?: string;
+  /** Pertanyaan anamnesis yang sudah ditanyakan pemain. */
+  asked?: AnamnesisQuestionId[];
+  /** Kasus sudah dinilai/diselesaikan. */
+  caseDone?: boolean;
   status: PatientStatus;
   patience: number;
   maxPatience: number;
@@ -210,7 +216,50 @@ export interface Patient {
   appearance: number;
 }
 
-export type SymptomKey = 'sakit-kepala' | 'demam' | 'maag' | 'batuk' | 'pilek' | 'luka-ringan' | 'daya-tahan' | 'gatal';
+export type CaseProfileTag =
+  | 'hamil' | 'menyusui' | 'bayi<2' | 'anak<6' | 'anak<12' | 'lansia' | 'tukak-lambung' | 'hipertensi'
+  | 'antikoagulan' | 'asma' | 'gangguan-hati' | 'gangguan-ginjal' | 'diabetes' | 'alergi-nsaid' | 'alergi-penisilin' | 'pengemudi';
+export type AnamnesisQuestionId = 'untuk-siapa' | 'lama' | 'gejala-lain' | 'obat-lain' | 'hamil-menyusui' | 'penyakit-lain' | 'alergi' | 'tanda-bahaya';
+export type OtcDecision = 'beri' | 'rujuk' | 'beri-dan-rujuk' | 'saran-nonobat' | 'tolak';
+export type CasePredikat = 'tepat' | 'kurang-tepat' | 'tidak-tepat' | 'berbahaya';
+
+export interface CaseEvaluation {
+  score: number;
+  predikat: CasePredikat;
+  /** Pertanyaan kunci yang tidak ditanyakan. */
+  terlewat: AnamnesisQuestionId[];
+  keputusan: { dipilih: OtcDecision; seharusnya: OtcDecision; benar: boolean };
+  obatTidakTepat: { medicineId: string; alasan: string; berbahaya: boolean }[];
+  /** Kelompok wajib yang tidak terpenuhi. */
+  obatKurang: string[][];
+  pelanggaran: Violation[];
+  /** Id poin PIO. */
+  pioTerlewat: string[];
+  pioKeliru: string[];
+  penjelasan: string;
+  rujukan: string;
+}
+
+export interface CaseRecord {
+  id: string;
+  day: number;
+  at: AbsMinute;
+  patientName: string;
+  age: number;
+  gender: 'L' | 'P';
+  /** null = pembelian biasa (hanya pelanggaran golongan). */
+  complaintId: string | null;
+  variantId: string | null;
+  /** 'player' atau id pegawai. */
+  handledBy: string;
+  handledByName: string;
+  asked: AnamnesisQuestionId[];
+  decision: OtcDecision;
+  items: { medicineId: string; qty: number }[];
+  pio: string[];
+  evaluation: CaseEvaluation;
+  settled: boolean;
+}
 
 // ---------------------------------------------------------------- Resep
 
@@ -412,6 +461,7 @@ export interface DailyReport {
   errors: number;
   moneyEnd: number;
   topProducts: { medicineId: string; qty: number }[];
+  caseReviews?: CaseRecord[];
 }
 
 // ---------------------------------------------------------------- Peracikan
@@ -682,6 +732,10 @@ export interface GameStats {
   daysCompleted: number;
   totalWaitMinutes: number;
   issuesDetected: number;
+  otcCases: number;
+  otcCasesTepat: number;
+  referralsCorrect: number;
+  golonganViolations: number;
 }
 
 export interface Progression {
@@ -822,6 +876,8 @@ export interface GameState {
   sales: SaleTransaction[];
   ledger: LedgerEntry[];
   reports: DailyReport[];
+  /** Riwayat kasus swamedikasi yang sudah dinilai. */
+  caseLog: CaseRecord[];
   dayStart: { reputation: number; money: number; stats: GameStats };
 
   compoundingOrders: CompoundingOrder[];

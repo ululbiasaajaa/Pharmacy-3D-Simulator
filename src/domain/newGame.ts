@@ -11,7 +11,7 @@ import { MEDICINES } from '@/data/medicines';
 import { SUPPLIERS } from '@/data/suppliers';
 import type { GameMode, GameState, GameStats } from './types';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export function emptyStats(): GameStats {
   return {
@@ -41,6 +41,10 @@ export function emptyStats(): GameStats {
     daysCompleted: 0,
     totalWaitMinutes: 0,
     issuesDetected: 0,
+    otcCases: 0,
+    otcCasesTepat: 0,
+    referralsCorrect: 0,
+    golonganViolations: 0,
   };
 }
 
@@ -85,6 +89,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
     sales: [],
     ledger: [],
     reports: [],
+    caseLog: [],
     dayStart: { reputation: PROGRESSION.startReputation, money, stats: emptyStats() },
     compoundingOrders: [],
     employees: [],

@@ -1,5 +1,5 @@
 import { requiresPrescription } from '@/domain/golongan';
-import type { Medicine, MedicineCategory, SymptomKey } from '@/domain/types';
+import type { Medicine, MedicineCategory } from '@/domain/types';
 
 /**
  * Katalog awal. Harga, kekuatan, dan deskripsi disederhanakan untuk permainan dan
@@ -86,7 +86,7 @@ export const CATEGORY_LABELS: Record<MedicineCategory, string> = {
  * Pemetaan keluhan → produk yang dianggap sesuai DALAM SIMULASI.
  * Ini aturan permainan, bukan panduan swamedikasi.
  */
-export const SYMPTOM_PRODUCTS: Record<SymptomKey, { label: string; complaint: string; products: string[] }> = {
+export const SYMPTOM_PRODUCTS: Record<string, { label: string; complaint: string; products: string[] }> = {
   'sakit-kepala': { label: 'Sakit kepala', complaint: 'kepala saya pusing sejak tadi pagi', products: ['pct-500', 'ibu-200'] },
   demam: { label: 'Demam', complaint: 'anak saya agak demam sejak semalam', products: ['pct-syr', 'pct-500'] },
   maag: { label: 'Nyeri lambung', complaint: 'perut saya perih, sepertinya maag kambuh', products: ['ant-tab', 'ant-sus'] },

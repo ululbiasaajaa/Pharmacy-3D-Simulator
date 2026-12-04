@@ -60,7 +60,7 @@ describe('Integrasi pegawai', () => {
   it('kasir otomatis menyelesaikan pembayaran pasien di kasir', () => {
     const s = newState('career', { open: true });
     hire(s, 'cashier');
-    const p = spawnPatient(s, { category: 'otc', symptom: 'sakit-kepala' })!;
+    const p = spawnPatient(s, { category: 'otc', complaintId: 'sakit-kepala' })!;
     p.money = 200_000;
     callNextPatient(s, p.id);
     addToPatientCart(s, p.id, 'pct-500', 1);
@@ -86,7 +86,7 @@ describe('Integrasi pegawai', () => {
     hire(s, 'assistant');
     hire(s, 'cashier');
     s.nextPatientAt = Number.POSITIVE_INFINITY;
-    const p = spawnPatient(s, { category: 'otc', symptom: 'batuk' })!;
+    const p = spawnPatient(s, { category: 'otc', complaintId: 'batuk' })!;
     p.money = 200_000;
     advanceTime(s, 20);
     expect(p.status).toBe('done');

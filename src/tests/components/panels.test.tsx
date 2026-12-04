@@ -21,7 +21,7 @@ function startGame() {
   useGame.getState().startNew({ mode: 'career', playerName: 'Uji', pharmacyName: 'Uji', seed: 5, skipTutorial: true });
   useGame.getState().act(openPharmacy);
   useGame.getState().act((s) => {
-    const p = spawnPatient(s, { category: 'otc', symptom: 'sakit-kepala', scripted: true })!;
+    const p = spawnPatient(s, { category: 'otc', complaintId: 'sakit-kepala', scripted: true })!;
     p.money = 500_000;
   });
 }

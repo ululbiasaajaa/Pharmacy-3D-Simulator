@@ -46,7 +46,7 @@ describe('Layanan AI opsional', () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
     const s = newState('career', { open: true });
-    const p = spawnPatient(s, { category: 'otc', symptom: 'maag' })!;
+    const p = spawnPatient(s, { category: 'otc', complaintId: 'maag' })!;
     const r = await patientLine(s, p);
     expect(r.source).toBe('local');
     expect(r.text).toMatch(/perih|maag/);

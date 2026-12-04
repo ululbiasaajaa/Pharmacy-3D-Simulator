@@ -6,7 +6,7 @@ import { addBatch, clearStock, newState } from '../helpers';
 
 function otcPatient(symptom: 'sakit-kepala' | 'maag' = 'sakit-kepala', category: 'otc' | 'canceller' = 'otc') {
   const s = newState('career', { open: true });
-  const p = spawnPatient(s, { category, symptom, scripted: true })!;
+  const p = spawnPatient(s, { category, complaintId: symptom, scripted: true })!;
   p.money = 500_000;
   callNextPatient(s, p.id);
   return { s, p };

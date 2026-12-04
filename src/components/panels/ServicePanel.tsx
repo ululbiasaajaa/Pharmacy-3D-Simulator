@@ -134,10 +134,10 @@ function OtcService({ p }: { p: Patient }) {
           </Button>
         </div>
         {details && <div className="mb-3 rounded-lg bg-ink-900 px-3 py-2 text-sm">💬 “{details}”</div>}
-        {p.symptom && game.mode === 'learning' && (
+        {p.complaintId && game.mode === 'learning' && (
           <div className="mb-3 rounded-lg border border-sky-800 bg-sky-950/40 px-3 py-2 text-xs text-sky-100">
-            Petunjuk pelajaran: untuk keluhan “{SYMPTOM_PRODUCTS[p.symptom].label}”, aturan simulasi menganggap sesuai:{' '}
-            {SYMPTOM_PRODUCTS[p.symptom].products.map((id) => game.medicines.find((m) => m.id === id)?.name).join(', ')}.
+            Petunjuk pelajaran: untuk keluhan “{SYMPTOM_PRODUCTS[p.complaintId].label}”, aturan simulasi menganggap sesuai:{' '}
+            {SYMPTOM_PRODUCTS[p.complaintId].products.map((id) => game.medicines.find((m) => m.id === id)?.name).join(', ')}.
           </div>
         )}
         <ProductPicker game={game} patient={p} onResult={(r) => r && !r.ok && fb.show(r)} />
