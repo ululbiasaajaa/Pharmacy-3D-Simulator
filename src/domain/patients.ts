@@ -347,7 +347,7 @@ export function sendToCheckout(s: GameState, patientId: string): Result {
 }
 
 /** Evaluasi pembelian biasa: hanya pelanggaran aturan golongan. */
-function purchaseEvaluation(s: GameState, violations: CaseEvaluation['pelanggaran']): CaseEvaluation {
+export function purchaseEvaluation(s: GameState, violations: CaseEvaluation['pelanggaran']): CaseEvaluation {
   const meds = violations.map((v) => medicineById(s, v.medicineId)).filter((m) => m !== undefined);
   return {
     score: 0,

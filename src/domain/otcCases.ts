@@ -230,17 +230,20 @@ export function gradePlayerCase(
   p: Patient,
   c: { complaint: OtcComplaint; variant: OtcVariant },
   input: { decision: OtcDecision; items: { medicineId: string; qty: number }[]; pio: string[]; violations: Violation[] },
+  /** Penangani kasus; bawaan pemain. Untuk pegawai, `asked` menggantikan `p.asked`. */
+  by?: { id: string; name: string; asked: AnamnesisQuestionId[] },
 ): CaseEvaluation {
-  const evaluation = evaluateOtcCase({ complaint: c.complaint, variant: c.variant, asked: p.asked ?? [], ...input });
+  const asked = by?.asked ?? p.asked ?? [];
+  const evaluation = evaluateOtcCase({ complaint: c.complaint, variant: c.variant, asked, ...input });
   recordCase(s, {
     patientName: p.name,
     age: p.age,
     gender: p.gender,
     complaintId: c.complaint.id,
     variantId: c.variant.id,
-    handledBy: 'player',
-    handledByName: s.profile.name,
-    asked: [...(p.asked ?? [])],
+    handledBy: by?.id ?? 'player',
+    handledByName: by?.name ?? s.profile.name,
+    asked: [...asked],
     decision: input.decision,
     items: input.items,
     pio: [...input.pio],

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { advanceTime, closeDay, openPharmacy, postProcess, startNextDay } from '@/domain/simulation';
-import { hireCandidate, setShift } from '@/domain/employees';
+import { employeeResolvePatient, hireCandidate, setShift } from '@/domain/employees';
+import { mulberry32 } from '@/domain/rng';
+import { OTC_COMPLAINTS } from '@/data/otcCases';
 import { addToPatientCart, arrivalInterval, callNextPatient, patienceDecayRate, spawnPatient } from '@/domain/patients';
 import { decideOtc } from '@/domain/otcCases';
 import { stockOf } from '@/domain/inventory';
@@ -92,6 +94,83 @@ describe('Integrasi pegawai', () => {
     advanceTime(s, 20);
     expect(p.status).toBe('done');
     expect(s.stats.salesCompleted).toBe(1);
+  });
+});
+
+describe('Pegawai melayani kasus swamedikasi', () => {
+  function setup(role: Candidate['role'], skill: number, variantId: string, complaintId: string) {
+    const s = newState('career', { open: true });
+    const e = hire(s, role, skill);
+    s.nextPatientAt = Number.POSITIVE_INFINITY;
+    const p = spawnPatient(s, { category: 'otc', complaintId, variantId })!;
+    p.money = 200_000;
+    p.status = 'serving';
+    p.servedBy = e.id;
+    s.queue = s.queue.filter((q) => q !== p.id);
+    return { s, e, p };
+  }
+
+  it('asisten terampil melayani sakit-kepala-hamil dengan tepat dan tercatat atas namanya', () => {
+    const { s, e, p } = setup('assistant', 1, 'sakit-kepala-hamil', 'sakit-kepala');
+    employeeResolvePatient(s, e, p);
+    expect(s.caseLog).toHaveLength(1);
+    expect(s.caseLog[0].handledBy).toBe(e.id);
+    expect(s.caseLog[0].handledByName).toBe(e.name);
+    expect(s.caseLog[0].evaluation.predikat).toBe('tepat');
+    expect(p.status).toBe('checkout');
+  });
+
+  it('pegawai yang keliru tidak mendapat predikat tepat', () => {
+    const { s, e, p } = setup('pharmacist', 0, 'sakit-kepala-hamil', 'sakit-kepala');
+    // Cari state RNG yang membuat pengundian keberhasilan (peluang 0,55) gagal.
+    let seed = s.rngState;
+    while (mulberry32(seed).value < 0.55) seed += 1;
+    s.rngState = seed;
+    employeeResolvePatient(s, e, p);
+    expect(s.caseLog).toHaveLength(1);
+    expect(s.caseLog[0].evaluation.predikat).not.toBe('tepat');
+    expect(s.caseLog[0].asked).toEqual([]);
+  });
+
+  it('asisten mengembalikan pasien bila produk tepatnya hanya OWA', () => {
+    // Fixture: varian sintetis yang produk tepatnya hanya OWA (data kasus saat ini belum memilikinya).
+    const complaint = OTC_COMPLAINTS.find((c) => c.id === 'sakit-kepala')!;
+    const base = complaint.varian.find((x) => x.id === 'sakit-kepala-hamil')!;
+    const fixture = { ...base, id: 'uji-owa', produkWajib: [['mef-500']], produkTidakTepat: [] };
+    complaint.varian.push(fixture);
+    try {
+      const { s, e, p } = setup('assistant', 1, 'uji-owa', 'sakit-kepala');
+    const now = s.time.now;
+    employeeResolvePatient(s, e, p);
+    expect(p.status).toBe('waiting');
+    expect(p.blockedUntil).toBeGreaterThan(now);
+    expect(s.caseLog).toHaveLength(0);
+    expect(s.notifications.some((n) => n.message.includes('butuh apoteker'))).toBe(true);
+    } finally {
+      complaint.varian.pop();
+    }
+  });
+
+  it('asisten mengembalikan pembelian biasa yang memuat produk OWA', () => {
+    const s = newState('career', { open: true });
+    const e = hire(s, 'assistant', 1);
+    s.nextPatientAt = Number.POSITIVE_INFINITY;
+    const p = spawnPatient(s, { category: 'otc', requestedItems: [{ medicineId: 'mef-500', qty: 1 }] })!;
+    p.status = 'serving';
+    p.servedBy = e.id;
+    s.queue = s.queue.filter((q) => q !== p.id);
+    employeeResolvePatient(s, e, p);
+    expect(p.status).toBe('waiting');
+    expect(s.caseLog).toHaveLength(0);
+  });
+
+  it('rak kosong: pasien pergi dengan notifikasi stok dan tanpa catatan tepat palsu', () => {
+    const { s, e, p } = setup('pharmacist', 1, 'sakit-kepala-hamil', 'sakit-kepala');
+    clearStock(s, 'pct-500');
+    employeeResolvePatient(s, e, p);
+    expect(p.status).toBe('left');
+    expect(s.caseLog.some((r) => r.evaluation.predikat === 'tepat')).toBe(false);
+    expect(s.notifications.some((n) => /habis|kosong/.test(n.message))).toBe(true);
   });
 });
 

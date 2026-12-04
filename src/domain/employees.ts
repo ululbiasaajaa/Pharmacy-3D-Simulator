@@ -2,8 +2,10 @@ import { TIME } from './config';
 import { addLedger, challengeMods, emit, fail, getEffects, notify, ok, today, type Result } from './core';
 import { nextId } from './ids';
 import { expiredBatches, quarantineBatch, restockShelf, stockOf } from './inventory';
-import { findPatient } from './patients';
-import { findCase } from './otcCases';
+import { findPatient, purchaseEvaluation } from './patients';
+import { decisionGivesMedicine, findCase, gradePlayerCase, reportViolations, requiredPio } from './otcCases';
+import { golonganViolations } from './golongan';
+import { recordCase } from './caseLog';
 import { addSaleItem, cancelSale, completeSale, findSale, openSale } from './pos';
 import { autoDraft, dispensePrescription, findPrescription, rejectPrescription, RESOLVABLE_ISSUES, confirmWithPrescriber } from './prescriptions';
 import { autoReorder, receiveOrder } from './procurement';
@@ -264,14 +266,17 @@ export function employeeResolvePatient(s: GameState, e: Employee, p: Patient) {
   switch (p.category) {
     case 'otc':
     case 'canceller': {
-      // Sementara (Task 6 menulis ulang pelayanan kasus oleh pegawai): pakai produk tepat varian.
       const c = p.complaintId && p.variantId ? findCase(p.complaintId, p.variantId) : undefined;
-      if (c && c.variant.keputusan !== 'beri' && c.variant.keputusan !== 'beri-dan-rujuk') {
-        notify(s, 'info', `${e.name} menyarankan ${p.name} untuk ${c.variant.keputusan === 'tolak' ? 'menebus dengan resep dokter' : 'periksa ke dokter'}.`);
-        finishPatient(s, p, 'served');
+      if (c) {
+        serveCase(s, e, p, c, correct);
         return;
       }
-      const candidates = c ? [...c.variant.produkWajib.flat(), ...c.variant.produkOpsional] : p.requestedItems.map((r) => r.medicineId);
+      const candidates = p.requestedItems.map((r) => r.medicineId);
+      // Asisten tidak boleh menyerahkan OWA: pasien dikembalikan untuk apoteker.
+      if (e.role === 'assistant' && candidates.some((id) => isOwa(s, id))) {
+        handBackToPharmacist(s, e, p);
+        return;
+      }
       const productId = candidates.find((id) => stockOf(s, id, 'shelf') > 0);
       if (!productId) {
         const inWarehouse = candidates.some((id) => stockOf(s, id, 'warehouse') > 0);
@@ -287,6 +292,25 @@ export function employeeResolvePatient(s: GameState, e: Employee, p: Patient) {
         cancelSale(s, sale.id, r.error, { skipPatient: true });
         finishPatient(s, p, 'cancelled');
         return;
+      }
+      const items = sale.items.map((i) => ({ medicineId: i.medicineId, qty: i.qty }));
+      const violations = golonganViolations(s.medicines, items, e.role === 'assistant' ? 'asisten' : 'apoteker');
+      if (violations.length) {
+        reportViolations(s, violations);
+        recordCase(s, {
+          patientName: p.name,
+          age: p.age,
+          gender: p.gender,
+          complaintId: null,
+          variantId: null,
+          handledBy: e.id,
+          handledByName: e.name,
+          asked: [],
+          decision: 'beri',
+          items,
+          pio: [],
+          evaluation: purchaseEvaluation(s, violations),
+        });
       }
       if (!correct) {
         p.wrongAttempts += 1;
@@ -345,6 +369,102 @@ export function employeeResolvePatient(s: GameState, e: Employee, p: Patient) {
     default:
       returnToPlayer(s, p, `${p.name} memerlukan pelayanan pemain.`);
   }
+}
+
+function isOwa(s: GameState, medicineId: string) {
+  const m = s.medicines.find((x) => x.id === medicineId);
+  return m?.golongan === 'keras' && !!m.owa;
+}
+
+function handBackToPharmacist(s: GameState, e: Employee, p: Patient) {
+  returnToPlayer(s, p, `${e.name}: ${p.name} butuh apoteker (obat yang tepat adalah OWA).`);
+}
+
+/**
+ * Pegawai melayani pasien berkasus swamedikasi lewat mesin kasus yang sama dengan pemain.
+ * Benar: anamnesis lengkap, keputusan varian, produk wajib, semua PIO wajib. Salah: tanpa
+ * anamnesis dan terjadi salah keputusan/produk/PIO. Stok rak kosong untuk keputusan `beri*`
+ * memakai perilaku lama (pasien pergi, tidak ada catatan kasus).
+ */
+function serveCase(s: GameState, e: Employee, p: Patient, c: NonNullable<ReturnType<typeof findCase>>, correct: boolean) {
+  const { complaint, variant } = c;
+  const gives = decisionGivesMedicine(variant.keputusan);
+  const shelf = (id: string) => stockOf(s, id, 'shelf') > 0;
+  const qtyOf = (id: string) => Math.min(p.requestedItems.find((r) => r.medicineId === id)?.qty ?? 1, stockOf(s, id, 'shelf'));
+
+  if (gives && e.role === 'assistant' && variant.produkWajib.some((g) => g.every((id) => isOwa(s, id)))) {
+    handBackToPharmacist(s, e, p);
+    return;
+  }
+
+  let decision = variant.keputusan;
+  let productIds: string[] = [];
+  let pio: string[] = [];
+  const asked = correct ? [...variant.pertanyaanKunci] : [];
+  if (correct) {
+    if (gives) {
+      for (const group of variant.produkWajib) {
+        const id = group.find(shelf);
+        if (id) productIds.push(id);
+      }
+      if (productIds.length < variant.produkWajib.length) {
+        const all = variant.produkWajib.flat();
+        const inWarehouse = all.some((id) => stockOf(s, id, 'warehouse') > 0);
+        notify(s, 'warning', `${e.name}: produk untuk ${p.name} ${inWarehouse ? 'kosong di rak (ada di gudang)' : 'habis'}.`);
+        finishPatient(s, p, 'cancelled');
+        if (inWarehouse) addReputation(s, -1);
+        return;
+      }
+      pio = requiredPio(variant, productIds);
+    } else {
+      pio = requiredPio(variant, []);
+    }
+  } else {
+    e.errors += 1;
+    const wrong = variant.produkTidakTepat?.find((x) => shelf(x.medicineId));
+    if (wrong) {
+      decision = 'beri';
+      productIds = [wrong.medicineId];
+    } else if (!gives) {
+      const first = complaint.varian.flatMap((v) => v.produkWajib.flat()).find(shelf);
+      if (first) {
+        decision = 'beri';
+        productIds = [first];
+      }
+    } else {
+      for (const group of variant.produkWajib) {
+        const id = group.find(shelf);
+        if (id) productIds.push(id);
+      }
+      if (productIds.length < variant.produkWajib.length) {
+        notify(s, 'warning', `${e.name}: produk untuk ${p.name} habis.`);
+        finishPatient(s, p, 'cancelled');
+        return;
+      }
+    }
+  }
+
+  const items = productIds.map((id) => ({ medicineId: id, qty: qtyOf(id) }));
+  const violations = items.length ? golonganViolations(s.medicines, items, e.role === 'assistant' ? 'asisten' : 'apoteker') : [];
+  reportViolations(s, violations);
+  const evaluation = gradePlayerCase(s, p, c, { decision, items, pio, violations }, { id: e.id, name: e.name, asked });
+  if (evaluation.predikat !== 'tepat') p.wrongAttempts += 1;
+
+  if (items.length) {
+    const sale = openSale(s, { patientId: p.id, source: 'employee', handledBy: e.id });
+    for (const i of items) {
+      const r = addSaleItem(s, sale.id, i.medicineId, i.qty);
+      if (!r.ok) {
+        cancelSale(s, sale.id, r.error, { skipPatient: true });
+        finishPatient(s, p, 'cancelled');
+        return;
+      }
+    }
+    toCheckout(s, p, { xp: false });
+    return;
+  }
+  notify(s, 'info', `${e.name} menyarankan ${p.name} untuk ${decision === 'tolak' ? 'menebus dengan resep dokter' : decision === 'rujuk' ? 'periksa ke dokter' : 'perawatan tanpa obat'}.`);
+  finishPatient(s, p, 'served', 0, { reputation: false });
 }
 
 function returnToPlayer(s: GameState, p: Patient, message: string) {
