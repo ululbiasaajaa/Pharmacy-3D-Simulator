@@ -2,10 +2,9 @@ import { TIME } from './config';
 import { addLedger, challengeMods, emit, fail, getEffects, notify, ok, today, type Result } from './core';
 import { nextId } from './ids';
 import { expiredBatches, quarantineBatch, restockShelf, stockOf } from './inventory';
-import { findPatient, purchaseEvaluation } from './patients';
+import { findPatient, recordPurchaseViolations } from './patients';
 import { decisionGivesMedicine, findCase, gradePlayerCase, reportViolations, requiredPio } from './otcCases';
 import { golonganViolations } from './golongan';
-import { recordCase } from './caseLog';
 import { addSaleItem, cancelSale, completeSale, findSale, openSale } from './pos';
 import { autoDraft, dispensePrescription, findPrescription, rejectPrescription, RESOLVABLE_ISSUES, confirmWithPrescriber } from './prescriptions';
 import { autoReorder, receiveOrder } from './procurement';
@@ -160,7 +159,7 @@ function findWork(s: GameState, e: Employee) {
   if (role.serves.length && concurrentServing(s) < getEffects(s).serviceCounters) {
     const pid = s.queue.find((id) => {
       const p = findPatient(s, id);
-      return p && p.status === 'waiting' && role.serves.includes(p.category) && (p.blockedUntil ?? 0) <= s.time.now && !p.scripted;
+      return p && p.status === 'waiting' && role.serves.includes(p.category) && (p.blockedUntil ?? 0) <= s.time.now && !p.scripted && !(e.role === 'assistant' && needsPharmacist(s, p));
     });
     if (pid) {
       const p = findPatient(s, pid)!;
@@ -295,23 +294,7 @@ export function employeeResolvePatient(s: GameState, e: Employee, p: Patient) {
       }
       const items = sale.items.map((i) => ({ medicineId: i.medicineId, qty: i.qty }));
       const violations = golonganViolations(s.medicines, items, e.role === 'assistant' ? 'asisten' : 'apoteker');
-      if (violations.length) {
-        reportViolations(s, violations);
-        recordCase(s, {
-          patientName: p.name,
-          age: p.age,
-          gender: p.gender,
-          complaintId: null,
-          variantId: null,
-          handledBy: e.id,
-          handledByName: e.name,
-          asked: [],
-          decision: 'beri',
-          items,
-          pio: [],
-          evaluation: purchaseEvaluation(s, violations),
-        });
-      }
+      recordPurchaseViolations(s, p, items, violations, { id: e.id, name: e.name });
       if (!correct) {
         p.wrongAttempts += 1;
         e.errors += 1;
@@ -376,6 +359,18 @@ function isOwa(s: GameState, medicineId: string) {
   return m?.golongan === 'keras' && !!m.owa;
 }
 
+/** Varian yang harus diberi obat tetapi ada kelompok produk wajib tanpa opsi non-OWA. */
+function caseNeedsPharmacist(s: GameState, variant: { keputusan: Parameters<typeof decisionGivesMedicine>[0]; produkWajib: string[][] }) {
+  return decisionGivesMedicine(variant.keputusan) && variant.produkWajib.some((g) => g.every((id) => isOwa(s, id)));
+}
+
+/** Pasien yang pasti harus dikembalikan asisten (turunan dari data pasien; tidak disimpan). */
+function needsPharmacist(s: GameState, p: Patient) {
+  const c = p.complaintId && p.variantId ? findCase(p.complaintId, p.variantId) : undefined;
+  if (c) return caseNeedsPharmacist(s, c.variant);
+  return p.requestedItems.some((r) => isOwa(s, r.medicineId));
+}
+
 function handBackToPharmacist(s: GameState, e: Employee, p: Patient) {
   returnToPlayer(s, p, `${e.name}: ${p.name} butuh apoteker (obat yang tepat adalah OWA).`);
 }
@@ -392,10 +387,19 @@ function serveCase(s: GameState, e: Employee, p: Patient, c: NonNullable<ReturnT
   const shelf = (id: string) => stockOf(s, id, 'shelf') > 0;
   const qtyOf = (id: string) => Math.min(p.requestedItems.find((r) => r.medicineId === id)?.qty ?? 1, stockOf(s, id, 'shelf'));
 
-  if (gives && e.role === 'assistant' && variant.produkWajib.some((g) => g.every((id) => isOwa(s, id)))) {
+  if (gives && e.role === 'assistant' && caseNeedsPharmacist(s, variant)) {
     handBackToPharmacist(s, e, p);
     return;
   }
+
+  /** Asisten memilih produk non-OWA; bila hanya OWA yang tersedia, pasien dikembalikan (null). */
+  const pickFrom = (group: string[]): string | undefined | null => {
+    if (e.role !== 'assistant') return group.find(shelf);
+    const safe = group.find((id) => shelf(id) && !isOwa(s, id));
+    if (safe || !group.some((id) => shelf(id))) return safe;
+    handBackToPharmacist(s, e, p);
+    return null;
+  };
 
   let decision = variant.keputusan;
   let productIds: string[] = [];
@@ -404,7 +408,8 @@ function serveCase(s: GameState, e: Employee, p: Patient, c: NonNullable<ReturnT
   if (correct) {
     if (gives) {
       for (const group of variant.produkWajib) {
-        const id = group.find(shelf);
+        const id = pickFrom(group);
+        if (id === null) return;
         if (id) productIds.push(id);
       }
       if (productIds.length < variant.produkWajib.length) {
@@ -433,7 +438,8 @@ function serveCase(s: GameState, e: Employee, p: Patient, c: NonNullable<ReturnT
       }
     } else {
       for (const group of variant.produkWajib) {
-        const id = group.find(shelf);
+        const id = pickFrom(group);
+        if (id === null) return;
         if (id) productIds.push(id);
       }
       if (productIds.length < variant.produkWajib.length) {

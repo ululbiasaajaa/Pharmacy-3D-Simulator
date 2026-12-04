@@ -325,29 +325,42 @@ export function sendToCheckout(s: GameState, patientId: string): Result {
   if (sale.total > p.money) return fail(`Total melebihi budget pasien (Rp ${p.money.toLocaleString('id-ID')}). Kurangi jumlah.`);
   const items = sale.items.map((i) => ({ medicineId: i.medicineId, qty: i.qty }));
   const violations = golonganViolations(s.medicines, items, 'apoteker');
-  if (violations.length) {
-    reportViolations(s, violations);
-    recordCase(s, {
-      patientName: p.name,
-      age: p.age,
-      gender: p.gender,
-      complaintId: null,
-      variantId: null,
-      handledBy: 'player',
-      handledByName: s.profile.name,
-      asked: [],
-      decision: 'beri',
-      items,
-      pio: [],
-      evaluation: purchaseEvaluation(s, violations),
-    });
-  }
+  recordPurchaseViolations(s, p, items, violations);
   toCheckout(s, p);
   return ok(undefined, `${p.name} menuju kasir.`);
 }
 
+/**
+ * Pembelian biasa: bila melanggar aturan golongan, peringatkan dan catat ke `caseLog`
+ * (tanpa kasus klinis). Pemain bila `by` kosong, selain itu pegawai.
+ */
+export function recordPurchaseViolations(
+  s: GameState,
+  p: Patient,
+  items: { medicineId: string; qty: number }[],
+  violations: CaseEvaluation['pelanggaran'],
+  by?: { id: string; name: string },
+) {
+  if (!violations.length) return;
+  reportViolations(s, violations);
+  recordCase(s, {
+    patientName: p.name,
+    age: p.age,
+    gender: p.gender,
+    complaintId: null,
+    variantId: null,
+    handledBy: by?.id ?? 'player',
+    handledByName: by?.name ?? s.profile.name,
+    asked: [],
+    decision: 'beri',
+    items,
+    pio: [],
+    evaluation: purchaseEvaluation(s, violations),
+  });
+}
+
 /** Evaluasi pembelian biasa: hanya pelanggaran aturan golongan. */
-export function purchaseEvaluation(s: GameState, violations: CaseEvaluation['pelanggaran']): CaseEvaluation {
+function purchaseEvaluation(s: GameState, violations: CaseEvaluation['pelanggaran']): CaseEvaluation {
   const meds = violations.map((v) => medicineById(s, v.medicineId)).filter((m) => m !== undefined);
   return {
     score: 0,

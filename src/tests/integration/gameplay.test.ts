@@ -151,6 +151,33 @@ describe('Pegawai melayani kasus swamedikasi', () => {
     }
   });
 
+  it('asisten memilih produk non-OWA pada kelompok campuran', () => {
+    const complaint = OTC_COMPLAINTS.find((c) => c.id === 'sakit-kepala')!;
+    const base = complaint.varian.find((x) => x.id === 'sakit-kepala-hamil')!;
+    complaint.varian.push({ ...base, id: 'uji-campur', produkWajib: [['mef-500', 'pct-500']], produkTidakTepat: [] });
+    try {
+      const { s, e, p } = setup('assistant', 1, 'uji-campur', 'sakit-kepala');
+      employeeResolvePatient(s, e, p);
+      expect(s.caseLog[0].items.map((i) => i.medicineId)).toEqual(['pct-500']);
+      expect(s.caseLog[0].evaluation.pelanggaran).toHaveLength(0);
+    } finally {
+      complaint.varian.pop();
+    }
+  });
+
+  it('asisten tidak mengambil ulang pasien yang butuh apoteker', () => {
+    const s = newState('career', { open: true });
+    hire(s, 'assistant', 1);
+    s.nextPatientAt = Number.POSITIVE_INFINITY;
+    const p = spawnPatient(s, { category: 'otc', requestedItems: [{ medicineId: 'mef-500', qty: 1 }] })!;
+    p.patience = 100_000;
+    advanceTime(s, 30);
+    advanceTime(s, 700);
+    advanceTime(s, 30);
+    expect(s.notifications.filter((n) => n.message.includes('butuh apoteker'))).toHaveLength(0);
+    expect(p.servedBy).toBeUndefined();
+  });
+
   it('asisten mengembalikan pembelian biasa yang memuat produk OWA', () => {
     const s = newState('career', { open: true });
     const e = hire(s, 'assistant', 1);
