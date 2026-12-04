@@ -88,4 +88,18 @@ export const XP = {
   inquiry: 6,
   orderReceived: 8,
   upgrade: 20,
+  /** XP kasus swamedikasi pemain saat tutup hari: round(otcCase × nilai/100). */
+  otcCase: 12,
+};
+
+/** Anamnesis swamedikasi: setiap pertanyaan baru mengurangi kesabaran pasien (non-skenario, batas bawah 1). */
+export const ANAMNESIS = { patienceCost: 3 };
+
+/** Perubahan reputasi saat kasus diselesaikan (tutup hari), per predikat dan per pelanggaran golongan. */
+export const CASE_REPUTATION = {
+  tepat: 0.5,
+  'kurang-tepat': 0,
+  'tidak-tepat': -1,
+  berbahaya: -3,
+  perViolation: -2,
 };

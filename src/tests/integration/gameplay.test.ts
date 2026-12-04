@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { advanceTime, closeDay, openPharmacy, postProcess, startNextDay } from '@/domain/simulation';
 import { hireCandidate, setShift } from '@/domain/employees';
-import { addToPatientCart, arrivalInterval, callNextPatient, patienceDecayRate, sendToCheckout, spawnPatient } from '@/domain/patients';
+import { addToPatientCart, arrivalInterval, callNextPatient, patienceDecayRate, spawnPatient } from '@/domain/patients';
+import { decideOtc } from '@/domain/otcCases';
 import { stockOf } from '@/domain/inventory';
 import { createNewGame } from '@/domain/newGame';
 import { startEvent } from '@/domain/events';
@@ -64,7 +65,7 @@ describe('Integrasi pegawai', () => {
     p.money = 200_000;
     callNextPatient(s, p.id);
     addToPatientCart(s, p.id, 'pct-500', 1);
-    sendToCheckout(s, p.id);
+    expect(decideOtc(s, p.id, { decision: 'beri', pio: [] }).ok).toBe(true);
     const money = s.money;
     advanceTime(s, 10);
     expect(p.status).toBe('done');

@@ -3,6 +3,7 @@ import { addLedger, challengeMods, emit, fail, getEffects, notify, ok, today, ty
 import { nextId } from './ids';
 import { expiredBatches, quarantineBatch, restockShelf, stockOf } from './inventory';
 import { findPatient } from './patients';
+import { findCase } from './otcCases';
 import { addSaleItem, cancelSale, completeSale, findSale, openSale } from './pos';
 import { autoDraft, dispensePrescription, findPrescription, rejectPrescription, RESOLVABLE_ISSUES, confirmWithPrescriber } from './prescriptions';
 import { autoReorder, receiveOrder } from './procurement';
@@ -10,7 +11,6 @@ import { addReputation, finishPatient, isFeatureUnlocked } from './progression';
 import { chance, pick, rand, randInt } from './rng';
 import { minuteOfDay } from './time';
 import { FIRST_NAMES_F, FIRST_NAMES_M, LAST_NAMES } from '@/data/names';
-import { SYMPTOM_PRODUCTS } from '@/data/medicines';
 import type { Candidate, Employee, EmployeeRole, GameState, Patient, PatientCategory, Shift } from './types';
 
 export const ROLE_INFO: Record<EmployeeRole, { label: string; baseSalary: number; description: string; serves: PatientCategory[] }> = {
@@ -264,7 +264,14 @@ export function employeeResolvePatient(s: GameState, e: Employee, p: Patient) {
   switch (p.category) {
     case 'otc':
     case 'canceller': {
-      const candidates = p.complaintId ? SYMPTOM_PRODUCTS[p.complaintId].products : p.requestedItems.map((r) => r.medicineId);
+      // Sementara (Task 6 menulis ulang pelayanan kasus oleh pegawai): pakai produk tepat varian.
+      const c = p.complaintId && p.variantId ? findCase(p.complaintId, p.variantId) : undefined;
+      if (c && c.variant.keputusan !== 'beri' && c.variant.keputusan !== 'beri-dan-rujuk') {
+        notify(s, 'info', `${e.name} menyarankan ${p.name} untuk ${c.variant.keputusan === 'tolak' ? 'menebus dengan resep dokter' : 'periksa ke dokter'}.`);
+        finishPatient(s, p, 'served');
+        return;
+      }
+      const candidates = c ? [...c.variant.produkWajib.flat(), ...c.variant.produkOpsional] : p.requestedItems.map((r) => r.medicineId);
       const productId = candidates.find((id) => stockOf(s, id, 'shelf') > 0);
       if (!productId) {
         const inWarehouse = candidates.some((id) => stockOf(s, id, 'warehouse') > 0);

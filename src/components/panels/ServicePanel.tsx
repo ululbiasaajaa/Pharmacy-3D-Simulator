@@ -9,7 +9,6 @@ import {
   addToPatientCart,
   answerInfo,
   answerInquiry,
-  askDetails,
   callNextPatient,
   CATEGORY_LABELS,
   declineOtc,
@@ -24,7 +23,9 @@ import { stockOf } from '@/domain/inventory';
 import { isFeatureUnlocked } from '@/domain/progression';
 import { tutorialSignal } from '@/domain/guidance';
 import { optionOrder } from '@/domain/optionOrder';
-import { CATEGORY_LABELS as MED_CATEGORY, INFO_TOPICS, SYMPTOM_PRODUCTS } from '@/data/medicines';
+import { askAnamnesis, decideOtc, findCase } from '@/domain/otcCases';
+import { CATEGORY_LABELS as MED_CATEGORY, INFO_TOPICS } from '@/data/medicines';
+import { ANAMNESIS_QUESTIONS } from '@/data/otcCases';
 import { formatMoney } from '@/domain/time';
 import { patientFarewell, patientLine } from '@/services/ai/aiService';
 import type { GameState, Patient } from '@/domain/types';
@@ -116,30 +117,49 @@ function ProductPicker({ game, patient, onResult }: { game: GameState; patient: 
 function OtcService({ p }: { p: Patient }) {
   const game = useGameState();
   const fb = useFeedback();
-  const [details, setDetails] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<{ id: string; q: string; a: string }[]>([]);
   const sale = p.saleId ? game.sales.find((x) => x.id === p.saleId && x.status === 'open') : undefined;
+  const kasus = p.complaintId && p.variantId ? findCase(p.complaintId, p.variantId) : undefined;
+  // Sementara (Task 5 menulis ulang alur ini): anamnesis sederhana + keputusan tanpa pilihan informasi obat.
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <div>
         {fb.node}
-        <div className="mb-3 flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => {
-            const r = act((s) => askDetails(s, p.id));
-            if (r?.ok) setDetails(r.value ?? null);
-          }}>
-            ❓ Tanyakan detail
-          </Button>
-          <Button size="sm" variant="danger" onClick={() => fb.show(act((s) => declineOtc(s, p.id)), 'Pasien dipersilakan pergi.')}>
-            Tidak tersedia / tolak
-          </Button>
-        </div>
-        {details && <div className="mb-3 rounded-lg bg-ink-900 px-3 py-2 text-sm">💬 “{details}”</div>}
-        {p.complaintId && game.mode === 'learning' && (
-          <div className="mb-3 rounded-lg border border-sky-800 bg-sky-950/40 px-3 py-2 text-xs text-sky-100">
-            Petunjuk pelajaran: untuk keluhan “{SYMPTOM_PRODUCTS[p.complaintId].label}”, aturan simulasi menganggap sesuai:{' '}
-            {SYMPTOM_PRODUCTS[p.complaintId].products.map((id) => game.medicines.find((m) => m.id === id)?.name).join(', ')}.
+        {kasus && (
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            {ANAMNESIS_QUESTIONS.map((q) => (
+              <Button key={q.id} size="sm" variant={p.asked?.includes(q.id) ? 'ghost' : undefined} onClick={() => {
+                const r = act((s) => askAnamnesis(s, p.id, q.id));
+                if (r?.ok) setAnswers((prev) => [...prev.filter((x) => x.id !== q.id), { id: q.id, q: q.id === 'tanda-bahaya' ? kasus.complaint.tandaBahaya : q.label, a: r.value ?? '' }]);
+                else fb.show(r);
+              }}>
+                {q.label}
+              </Button>
+            ))}
           </div>
         )}
+        <div className="mb-3 flex flex-wrap gap-2">
+          {kasus && (
+            <>
+              <Button size="sm" onClick={() => fb.show(act((s) => decideOtc(s, p.id, { decision: 'rujuk', pio: [] })), 'Pasien disarankan ke dokter.')}>
+                Rujuk ke dokter
+              </Button>
+              {kasus.complaint.kind === 'permintaan' && (
+                <Button size="sm" onClick={() => fb.show(act((s) => decideOtc(s, p.id, { decision: 'tolak', pio: [] })), 'Permintaan ditolak dengan penjelasan.')}>
+                  Tolak permintaan
+                </Button>
+              )}
+            </>
+          )}
+          <Button size="sm" variant="danger" onClick={() => fb.show(act((s) => declineOtc(s, p.id)), 'Pasien dipersilakan pergi.')}>
+            Tidak tersedia
+          </Button>
+        </div>
+        {answers.map((x) => (
+          <div key={x.id} className="mb-2 rounded-lg bg-ink-900 px-3 py-2 text-sm">
+            <div className="text-muted text-xs">{x.q}</div>💬 “{x.a}”
+          </div>
+        ))}
         <ProductPicker game={game} patient={p} onResult={(r) => r && !r.ok && fb.show(r)} />
       </div>
       <div className="rounded-xl border border-ink-600 bg-ink-850 p-3">
@@ -188,7 +208,7 @@ function OtcService({ p }: { p: Patient }) {
           data-testid="send-checkout"
           onClick={() => {
             const r = act((s) => {
-              const res = sendToCheckout(s, p.id);
+              const res = kasus ? decideOtc(s, p.id, { decision: 'beri', pio: [] }) : sendToCheckout(s, p.id);
               if (res.ok) tutorialSignal(s, 'sent-to-checkout');
               return res;
             });

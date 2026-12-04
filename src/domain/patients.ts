@@ -7,11 +7,14 @@ import { abandonPrescription, generatePrescription } from './prescriptions';
 import { addReputation, addXp, finishPatient, isFeatureUnlocked } from './progression';
 import { chance, pick, rand, randInt, weightedPick } from './rng';
 import { minuteOfDay } from './time';
-import { DEFAULT_VARIANT } from '@/data/otcCases';
-import { INFO_TOPICS, MEDICINES, SYMPTOM_PRODUCTS } from '@/data/medicines';
+import { recordCase } from './caseLog';
+import { golonganViolations, violationText } from './golongan';
+import { findCase, pickCase, reportViolations } from './otcCases';
+import { OTC_COMPLAINTS } from '@/data/otcCases';
+import { INFO_TOPICS, MEDICINES } from '@/data/medicines';
 import { FIRST_NAMES_F, FIRST_NAMES_M, LAST_NAMES } from '@/data/names';
 import { RECIPES } from '@/data/recipes';
-import type { GameState, Patient, PatientCategory, PaymentMethod, PrescriptionIssueKind } from './types';
+import type { CaseEvaluation, GameState, Patient, PatientCategory, PatientRequestItem, PaymentMethod, PrescriptionIssueKind } from './types';
 
 export const CATEGORY_LABELS: Record<PatientCategory, string> = {
   otc: 'Obat bebas',
@@ -51,11 +54,38 @@ function makeName(s: GameState, gender: 'L' | 'P') {
 export interface SpawnOptions {
   category?: PatientCategory;
   scripted?: boolean;
+  /** Kasus swamedikasi tertentu. Pasien skenario tanpa `variantId` memakai varian pertama (tetap). */
   complaintId?: string;
+  variantId?: string;
+  /** Pembelian biasa dengan permintaan tertentu (tanpa kasus). */
+  requestedItems?: PatientRequestItem[];
   issue?: PrescriptionIssueKind | 'none' | 'random';
   templateId?: string;
   recipeId?: string;
   inquiryMedicineId?: string;
+}
+
+function purchaseNeed(items: PatientRequestItem[]) {
+  const list = items.map((r) => {
+    const med = MEDICINES.find((m) => m.id === r.medicineId);
+    return `${r.qty} ${med?.unit ?? ''} ${med?.name ?? r.medicineId}`;
+  });
+  return `Membeli ${list.join(', ')}`;
+}
+
+/** Memasang kasus swamedikasi ke pasien: umur & jenis kelamin dari varian, kebutuhan dari label keluhan. */
+function assignCase(s: GameState, p: Patient, c: ReturnType<typeof pickCase>) {
+  const { complaint, variant } = c;
+  p.complaintId = complaint.id;
+  p.variantId = variant.id;
+  p.asked = [];
+  p.age = randInt(s, variant.umur[0], variant.umur[1]);
+  if (variant.gender && variant.gender !== p.gender) {
+    p.gender = variant.gender;
+    p.name = makeName(s, variant.gender);
+  }
+  if (variant.permintaan) p.requestedItems = [{ ...variant.permintaan }];
+  p.need = complaint.kind === 'keluhan' ? `Keluhan: ${complaint.label.toLowerCase()}` : complaint.label;
 }
 
 /** Membuat pasien baru dan memasukkannya ke antrean (atau menolak jika antrean penuh). */
@@ -90,23 +120,32 @@ export function spawnPatient(s: GameState, opts: SpawnOptions = {}): Patient | n
     case 'otc':
     case 'canceller': {
       const demand = s.activeEvents.find((e) => e.kind === 'demand-boost');
-      if (!opts.complaintId && chance(s, 0.4)) {
-        // Meminta produk tertentu berdasarkan nama.
-        const pool = MEDICINES.filter((m) => !m.prescriptionOnly && m.category !== 'bahan-racik' && (!demand || m.category === demand.category || chance(s, 0.3)));
-        const med = pick(s, pool);
-        const qty = randInt(s, 1, med.sellPrice > 20_000 ? 1 : 3);
-        p.requestedItems = [{ medicineId: med.id, qty }];
-        p.need = `Membeli ${qty} ${med.unit} ${med.name}`;
+      if (opts.requestedItems) {
+        p.requestedItems = opts.requestedItems.map((r) => ({ ...r }));
+        p.need = purchaseNeed(p.requestedItems);
+      } else if (!opts.complaintId && chance(s, 0.4)) {
+        // Menyebut nama produk: sebagian kecil menjadi kasus permintaan, sisanya pembelian biasa.
+        if (chance(s, 0.25)) {
+          assignCase(s, p, pickCase(s, { kind: 'permintaan' }));
+        } else {
+          const pool = MEDICINES.filter((m) => !m.prescriptionOnly && m.category !== 'bahan-racik' && (!demand || m.category === demand.category || chance(s, 0.3)));
+          const med = pick(s, pool);
+          const qty = randInt(s, 1, med.sellPrice > 20_000 ? 1 : 3);
+          p.requestedItems = [{ medicineId: med.id, qty }];
+          p.need = purchaseNeed(p.requestedItems);
+        }
       } else {
         let complaintId = opts.complaintId;
         if (!complaintId) {
-          const keys = Object.keys(SYMPTOM_PRODUCTS);
-          const boosted = demand ? keys.filter((k) => SYMPTOM_PRODUCTS[k].products.some((id) => MEDICINES.find((m) => m.id === id)?.category === demand.category)) : [];
-          complaintId = boosted.length && chance(s, 0.6) ? pick(s, boosted) : pick(s, keys);
+          const keluhan = OTC_COMPLAINTS.filter((c) => c.kind === 'keluhan');
+          const boosted = demand
+            ? keluhan.filter((c) => c.varian.some((v) => v.produkWajib.flat().some((id) => MEDICINES.find((m) => m.id === id)?.category === demand.category)))
+            : [];
+          complaintId = (boosted.length && chance(s, 0.6) ? pick(s, boosted) : pick(s, keluhan)).id;
         }
-        p.complaintId = complaintId;
-        p.variantId = DEFAULT_VARIANT[complaintId];
-        p.need = `Keluhan: ${SYMPTOM_PRODUCTS[complaintId].label.toLowerCase()}`;
+        const complaint = OTC_COMPLAINTS.find((c) => c.id === complaintId);
+        const variantId = opts.variantId ?? (opts.scripted ? complaint?.varian[0]?.id : undefined);
+        assignCase(s, p, pickCase(s, { complaintId, variantId }));
       }
       p.money = randInt(s, 30, 120) * 1000;
       break;
@@ -240,28 +279,9 @@ export function isBeingServedByEmployee(s: GameState, patientId: string) {
   return s.employees.some((e) => e.task?.targetId === patientId && (e.task.kind === 'serve' || e.task.kind === 'checkout'));
 }
 
-/** Pemain menanyakan detail keluhan (dialog). */
-export function askDetails(s: GameState, patientId: string): Result<string> {
-  const p = findPatient(s, patientId);
-  if (!p || p.status !== 'serving') return fail('Pasien tidak sedang dilayani.');
-  p.askedDetails = true;
-  if (p.complaintId) {
-    const extra = ['Sudah sejak kemarin.', 'Baru tadi pagi.', 'Sudah dua hari ini.'][p.appearance % 3];
-    return ok(`${extra} Budget saya sekitar Rp ${p.money.toLocaleString('id-ID')}. Saya tidak sedang mengonsumsi obat lain.`);
-  }
-  return ok(`Budget saya sekitar Rp ${p.money.toLocaleString('id-ID')}.`);
-}
-
-/** Apakah daftar produk sesuai kebutuhan pasien OTC (aturan permainan). */
-export function evaluateOtcSelection(p: Patient, items: { medicineId: string; qty: number }[]): { ok: boolean; reason: string } {
+/** Pembelian biasa: apakah isi keranjang sesuai permintaan pasien (produk & jumlah). */
+function evaluateRequest(p: Patient, items: { medicineId: string; qty: number }[]): { ok: boolean; reason: string } {
   if (items.length === 0) return { ok: false, reason: 'Keranjang masih kosong.' };
-  if (p.complaintId) {
-    const allowed = SYMPTOM_PRODUCTS[p.complaintId].products;
-    const wrong = items.filter((i) => !allowed.includes(i.medicineId));
-    if (wrong.length) return { ok: false, reason: 'Ada produk yang tidak sesuai dengan keluhan pasien (menurut aturan simulasi).' };
-    if (items.reduce((a, i) => a + i.qty, 0) > 3) return { ok: false, reason: 'Jumlah berlebihan untuk kebutuhan pasien.' };
-    return { ok: true, reason: 'Produk sesuai keluhan.' };
-  }
   for (const req of p.requestedItems) {
     const got = items.find((i) => i.medicineId === req.medicineId);
     if (!got) return { ok: false, reason: 'Produk yang diminta pasien belum ada di keranjang.' };
@@ -283,13 +303,18 @@ export function addToPatientCart(s: GameState, patientId: string, medicineId: st
   return r.ok ? ok() : r;
 }
 
-/** Mengirim pasien OTC ke kasir setelah produk dipilih. Pasien menilai kesesuaian produk. */
+/**
+ * Mengirim pasien PEMBELIAN BIASA ke kasir. Pasien menolak bila produk/jumlah tidak sesuai
+ * permintaan. Pelanggaran aturan golongan tidak memblokir penyerahan, tetapi langsung
+ * diperingatkan dan dicatat ke `caseLog` (tanpa kasus klinis). Pasien kasus memakai `decideOtc`.
+ */
 export function sendToCheckout(s: GameState, patientId: string): Result {
   const p = findPatient(s, patientId);
   if (!p || p.status !== 'serving') return fail('Pasien tidak sedang dilayani.');
+  if (p.complaintId) return fail('Pasien ini membawa kasus swamedikasi; tentukan keputusan kasusnya.');
   const sale = p.saleId ? findSale(s, p.saleId) : undefined;
   if (!sale || sale.status !== 'open' || sale.items.length === 0) return fail('Keranjang masih kosong.');
-  const verdict = evaluateOtcSelection(p, sale.items);
+  const verdict = evaluateRequest(p, sale.items);
   if (!verdict.ok) {
     p.wrongAttempts += 1;
     s.stats.dispenseErrors += 1;
@@ -298,6 +323,25 @@ export function sendToCheckout(s: GameState, patientId: string): Result {
     return fail(`Pasien menolak: ${verdict.reason}`);
   }
   if (sale.total > p.money) return fail(`Total melebihi budget pasien (Rp ${p.money.toLocaleString('id-ID')}). Kurangi jumlah.`);
+  const items = sale.items.map((i) => ({ medicineId: i.medicineId, qty: i.qty }));
+  const violations = golonganViolations(s.medicines, items, 'apoteker');
+  if (violations.length) {
+    reportViolations(s, violations);
+    recordCase(s, {
+      patientName: p.name,
+      age: p.age,
+      gender: p.gender,
+      complaintId: null,
+      variantId: null,
+      handledBy: 'player',
+      handledByName: s.profile.name,
+      asked: [],
+      decision: 'beri',
+      items,
+      pio: [],
+      evaluation: purchaseEvaluation(s, violations),
+    });
+  }
   p.status = 'checkout';
   if (s.activePatientId === p.id) s.activePatientId = null;
   addXp(s, XP.serve);
@@ -305,11 +349,36 @@ export function sendToCheckout(s: GameState, patientId: string): Result {
   return ok(undefined, `${p.name} menuju kasir.`);
 }
 
+/** Evaluasi pembelian biasa: hanya pelanggaran aturan golongan. */
+function purchaseEvaluation(s: GameState, violations: CaseEvaluation['pelanggaran']): CaseEvaluation {
+  const meds = violations.map((v) => medicineById(s, v.medicineId)).filter((m) => m !== undefined);
+  return {
+    score: 0,
+    predikat: 'tidak-tepat',
+    terlewat: [],
+    keputusan: { dipilih: 'beri', seharusnya: 'beri', benar: true },
+    obatTidakTepat: [],
+    obatKurang: [],
+    pelanggaran: violations,
+    pioTerlewat: [],
+    pioKeliru: [],
+    penjelasan: violations
+      .map((v) => {
+        const med = medicineById(s, v.medicineId);
+        return med ? violationText(v, med) : '';
+      })
+      .filter(Boolean)
+      .join(' '),
+    rujukan: [...new Set(meds.map((m) => m.rujukan).filter(Boolean))].join('; ') || 'Peraturan golongan obat — perlu ditinjau',
+  };
+}
+
 /** Pemain menyatakan produk tidak tersedia / tidak dapat melayani permintaan OTC. */
 export function declineOtc(s: GameState, patientId: string): Result<{ justified: boolean }> {
   const p = findPatient(s, patientId);
   if (!p || p.status !== 'serving') return fail('Pasien tidak sedang dilayani.');
-  const products = p.complaintId ? SYMPTOM_PRODUCTS[p.complaintId].products : p.requestedItems.map((r) => r.medicineId);
+  const c = p.complaintId && p.variantId ? findCase(p.complaintId, p.variantId) : undefined;
+  const products = c ? [...c.variant.produkWajib.flat(), ...c.variant.produkOpsional] : p.requestedItems.map((r) => r.medicineId);
   const available = products.some((id) => stockOf(s, id, 'any') > 0);
   if (p.saleId) {
     const sale = findSale(s, p.saleId);

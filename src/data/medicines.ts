@@ -82,21 +82,6 @@ export const CATEGORY_LABELS: Record<MedicineCategory, string> = {
   'bahan-racik': 'Bahan Racik',
 };
 
-/**
- * Pemetaan keluhan → produk yang dianggap sesuai DALAM SIMULASI.
- * Ini aturan permainan, bukan panduan swamedikasi.
- */
-export const SYMPTOM_PRODUCTS: Record<string, { label: string; complaint: string; products: string[] }> = {
-  'sakit-kepala': { label: 'Sakit kepala', complaint: 'kepala saya pusing sejak tadi pagi', products: ['pct-500', 'ibu-200'] },
-  demam: { label: 'Demam', complaint: 'anak saya agak demam sejak semalam', products: ['pct-syr', 'pct-500'] },
-  maag: { label: 'Nyeri lambung', complaint: 'perut saya perih, sepertinya maag kambuh', products: ['ant-tab', 'ant-sus'] },
-  batuk: { label: 'Batuk', complaint: 'saya batuk-batuk beberapa hari ini', products: ['obh-syr', 'gg-100', 'dmp-syr'] },
-  pilek: { label: 'Pilek/bersin', complaint: 'saya bersin-bersin dan hidung meler', products: ['ctm-4', 'cet-10'] },
-  'luka-ringan': { label: 'Luka ringan', complaint: 'lutut saya lecet karena jatuh', products: ['pvi-10', 'plester', 'kasa'] },
-  'daya-tahan': { label: 'Menjaga daya tahan', complaint: 'saya ingin menjaga stamina', products: ['vitc-500', 'vitb-kom', 'multi-syr'] },
-  gatal: { label: 'Gatal ringan', complaint: 'kulit saya gatal kena biang keringat', products: ['kal-los'] },
-};
-
 export const INFO_TOPICS: { id: string; question: string; options: string[]; correct: number; explanation: string }[] = [
   {
     id: 'hours',

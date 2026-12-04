@@ -42,6 +42,20 @@ describe('golonganViolations', () => {
     expect(golonganViolations(meds, [{ medicineId: 'oot-uji', qty: 3 }], 'apoteker')).toEqual([{ kind: 'oot-berlebih', medicineId: 'oot-uji', qty: 3, limit: 2 }]);
   });
 
+  it('prekursor melebihi jumlah wajar tercatat', () => {
+    const pre: Medicine = { ...med('ctm-4'), id: 'pre-uji', golongan: 'bebas-terbatas', prekursor: true, batasWajar: 2 };
+    expect(golonganViolations([pre], [{ medicineId: 'pre-uji', qty: 2 }], 'apoteker')).toEqual([]);
+    expect(golonganViolations([pre], [{ medicineId: 'pre-uji', qty: 3 }], 'apoteker')).toEqual([{ kind: 'prekursor-berlebih', medicineId: 'pre-uji', qty: 3, limit: 2 }]);
+  });
+
+  it('produk OOT sekaligus prekursor: kedua pelanggaran tercatat bila melebihi', () => {
+    const both: Medicine = { ...med('ctm-4'), id: 'both-uji', golongan: 'bebas-terbatas', oot: true, prekursor: true, batasWajar: 1 };
+    expect(golonganViolations([both], [{ medicineId: 'both-uji', qty: 2 }], 'apoteker')).toEqual([
+      { kind: 'oot-berlebih', medicineId: 'both-uji', qty: 2, limit: 1 },
+      { kind: 'prekursor-berlebih', medicineId: 'both-uji', qty: 2, limit: 1 },
+    ]);
+  });
+
   it('psikotropika/narkotika tanpa resep tercatat', () => {
     const psi: Medicine = { ...med('amox-500'), id: 'psi-uji', golongan: 'psikotropika' };
     expect(golonganViolations([psi], [{ medicineId: 'psi-uji', qty: 1 }], 'apoteker')).toEqual([{ kind: 'psikotropika-narkotika-tanpa-resep', medicineId: 'psi-uji', qty: 1 }]);

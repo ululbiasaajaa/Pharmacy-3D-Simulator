@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { SYMPTOM_PRODUCTS, INFO_TOPICS } from '@/data/medicines';
+import { INFO_TOPICS } from '@/data/medicines';
+import { findCase } from '@/domain/otcCases';
 import { TUTORIAL_STEPS } from '@/data/tutorial';
 import { findRecipe } from '@/domain/compounding';
 import { formatMoney } from '@/domain/time';
@@ -114,7 +115,12 @@ export function localPatientLine(s: GameState, p: Patient): string {
   switch (p.category) {
     case 'otc':
     case 'canceller': {
-      if (p.complaintId) return `${prefix}${SYMPTOM_PRODUCTS[p.complaintId].complaint}. Ada obat yang cocok?`;
+      const c = p.complaintId && p.variantId ? findCase(p.complaintId, p.variantId) : undefined;
+      if (c) {
+        const lines = c.variant.pembuka ?? c.complaint.pembuka;
+        const line = lines[p.appearance % lines.length];
+        return `${prefix}${line.charAt(0).toLowerCase()}${line.slice(1)}`;
+      }
       const req = p.requestedItems[0];
       const med = s.medicines.find((m) => m.id === req?.medicineId);
       return `${prefix}saya mau beli ${req?.qty ?? 1} ${med?.unit ?? ''} ${med?.name ?? 'obat'}.`;

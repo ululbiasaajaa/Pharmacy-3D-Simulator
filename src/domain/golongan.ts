@@ -29,8 +29,9 @@ export function golonganViolations(meds: Medicine[], items: { medicineId: string
       if (qty > m.owa.maksQty) out.push({ kind: 'owa-lebih', medicineId, qty, limit: m.owa.maksQty });
     }
     if (m.batasWajar !== undefined && qty > m.batasWajar) {
+      // Produk bisa OOT sekaligus mengandung prekursor: kedua aturan berlaku.
       if (m.oot) out.push({ kind: 'oot-berlebih', medicineId, qty, limit: m.batasWajar });
-      else if (m.prekursor) out.push({ kind: 'prekursor-berlebih', medicineId, qty, limit: m.batasWajar });
+      if (m.prekursor) out.push({ kind: 'prekursor-berlebih', medicineId, qty, limit: m.batasWajar });
     }
   }
   return out;
