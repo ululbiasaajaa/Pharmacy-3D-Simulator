@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ANAMNESIS_QUESTIONS, DEFAULT_VARIANT, OTC_COMPLAINTS } from '@/data/otcCases';
 import { answerFor, askAnamnesis, counselingOptions, decideOtc, evaluateOtcCase, findCase, pickCase, requiredPio } from '@/domain/otcCases';
 import { recordCase, settleCaseLog } from '@/domain/caseLog';
-import { addToPatientCart, callNextPatient, patientLeaves, sendToCheckout, spawnPatient } from '@/domain/patients';
+import { addToPatientCart, callNextPatient, declineOtc, patientLeaves, sendToCheckout, spawnPatient } from '@/domain/patients';
+import { toCheckout } from '@/domain/progression';
 import { cancelSale, findSale } from '@/domain/pos';
 import { optionOrder } from '@/domain/optionOrder';
 import { XP } from '@/domain/config';
@@ -474,5 +475,52 @@ describe('spawnPatient kasus', () => {
     expect(permintaan / 400).toBeLessThan(0.16);
     expect(biasa / 400).toBeGreaterThan(0.22);
     expect(biasa / 400).toBeLessThan(0.38);
+  });
+});
+
+describe('Fix round 1: declineOtc pada kasus rujuk/tolak', () => {
+  for (const [complaintId, variantId] of [
+    ['sakit-kepala', 'sakit-kepala-hipertensi-hebat'],
+    ['minta-amoksisilin', 'minta-amoksisilin-tenggorokan'],
+  ] as const) {
+    it(`"tidak tersedia" ditolak untuk ${variantId} dan state tidak berubah`, () => {
+      const { s, p } = servingCase(complaintId, variantId);
+      addBatch(s, 'pct-500', 5, 100);
+      addToPatientCart(s, p.id, 'pct-500', 1);
+      const before = JSON.stringify({ rep: s.progression.reputation, patients: s.patients, sales: s.sales, caseLog: s.caseLog, notes: s.notifications, stats: s.stats, active: s.activePatientId });
+      const r = declineOtc(s, p.id);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/rujuk|tolak/i);
+      expect(JSON.stringify({ rep: s.progression.reputation, patients: s.patients, sales: s.sales, caseLog: s.caseLog, notes: s.notifications, stats: s.stats, active: s.activePatientId })).toBe(before);
+    });
+  }
+
+  it('kasus beri tetap boleh "tidak tersedia" bila stok memang kosong', () => {
+    const { s, p } = servingCase('maag', 'maag-dewasa');
+    s.batches = s.batches.filter((b) => b.medicineId !== 'ant-tab' && b.medicineId !== 'ant-sus');
+    const r = declineOtc(s, p.id);
+    expect(r.ok && r.value!.justified).toBe(true);
+    expect(p.status).toBe('left');
+  });
+});
+
+describe('Fix round 1: toCheckout (satu jalur menuju kasir)', () => {
+  it('pemain: status checkout, meja dikosongkan, XP serve, pembatal ditandai', () => {
+    const { s, p } = servingCase('sakit-kepala', 'sakit-kepala-dewasa', { category: 'canceller' });
+    const xp = s.progression.xp;
+    toCheckout(s, p);
+    expect(p.status).toBe('checkout');
+    expect(s.activePatientId).toBeNull();
+    expect(s.progression.xp).toBe(xp + XP.serve);
+    expect(p.cancelRequested).toBe(true);
+  });
+
+  it('tanpa XP (jalur pegawai) dan pasien biasa tidak ditandai pembatal', () => {
+    const { s, p } = servingCase('sakit-kepala', 'sakit-kepala-dewasa');
+    const xp = s.progression.xp;
+    toCheckout(s, p, { xp: false });
+    expect(p.status).toBe('checkout');
+    expect(s.progression.xp).toBe(xp);
+    expect(p.cancelRequested).toBeFalsy();
   });
 });

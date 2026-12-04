@@ -1,10 +1,10 @@
-import { ANAMNESIS, XP } from './config';
+import { ANAMNESIS } from './config';
 import { fail, medicineById, notify, ok, type Result } from './core';
 import { recordCase } from './caseLog';
 import { golonganViolations, violationText } from './golongan';
 import { optionOrder } from './optionOrder';
 import { cancelSale, findSale } from './pos';
-import { addXp, finishPatient } from './progression';
+import { finishPatient, toCheckout } from './progression';
 import { pick, weightedPick } from './rng';
 import { OTC_COMPLAINTS, type OtcComplaint, type OtcVariant } from '@/data/otcCases';
 import { CASE_TAG_LABELS, monographOf } from '@/data/monographs';
@@ -242,10 +242,7 @@ export function decideOtc(s: GameState, patientId: string, input: { decision: Ot
   p.caseDone = true;
 
   if (gives) {
-    p.status = 'checkout';
-    if (s.activePatientId === p.id) s.activePatientId = null;
-    addXp(s, XP.serve);
-    if (p.category === 'canceller') p.cancelRequested = true;
+    toCheckout(s, p);
     return ok(evaluation, `${p.name} menuju kasir.`);
   }
   if (openSale) cancelSale(s, openSale.id, 'Tidak jadi membeli', { skipPatient: true });

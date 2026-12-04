@@ -4,7 +4,7 @@ import { nextId } from './ids';
 import { stockOf } from './inventory';
 import { addSaleItem, cancelSale, findSale, openSale } from './pos';
 import { abandonPrescription, generatePrescription } from './prescriptions';
-import { addReputation, addXp, finishPatient, isFeatureUnlocked } from './progression';
+import { addReputation, addXp, finishPatient, isFeatureUnlocked, toCheckout } from './progression';
 import { chance, pick, rand, randInt, weightedPick } from './rng';
 import { minuteOfDay } from './time';
 import { recordCase } from './caseLog';
@@ -342,10 +342,7 @@ export function sendToCheckout(s: GameState, patientId: string): Result {
       evaluation: purchaseEvaluation(s, violations),
     });
   }
-  p.status = 'checkout';
-  if (s.activePatientId === p.id) s.activePatientId = null;
-  addXp(s, XP.serve);
-  if (p.category === 'canceller') p.cancelRequested = true;
+  toCheckout(s, p);
   return ok(undefined, `${p.name} menuju kasir.`);
 }
 
@@ -378,6 +375,10 @@ export function declineOtc(s: GameState, patientId: string): Result<{ justified:
   const p = findPatient(s, patientId);
   if (!p || p.status !== 'serving') return fail('Pasien tidak sedang dilayani.');
   const c = p.complaintId && p.variantId ? findCase(p.complaintId, p.variantId) : undefined;
+  // Kasus rujuk/tolak tidak diselesaikan lewat "tidak tersedia" (akan lolos dari penilaian).
+  if (c && c.variant.keputusan !== 'beri' && c.variant.keputusan !== 'beri-dan-rujuk') {
+    return fail('Kasus ini tidak bergantung pada ketersediaan stok. Gunakan pilihan keputusan kasus (mis. rujuk ke dokter atau tolak permintaan).');
+  }
   const products = c ? [...c.variant.produkWajib.flat(), ...c.variant.produkOpsional] : p.requestedItems.map((r) => r.medicineId);
   const available = products.some((id) => stockOf(s, id, 'any') > 0);
   if (p.saleId) {

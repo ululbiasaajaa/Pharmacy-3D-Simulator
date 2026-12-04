@@ -1,4 +1,4 @@
-import { FEATURE_UNLOCKS, PATIENTS, PROGRESSION, type FeatureKey } from './config';
+import { FEATURE_UNLOCKS, PATIENTS, PROGRESSION, XP, type FeatureKey } from './config';
 import { emit, getEffects, notify } from './core';
 import type { GameState, Patient, PatientVisit } from './types';
 
@@ -84,4 +84,16 @@ export function finishPatient(s: GameState, p: Patient, outcome: PatientVisit['o
     }
     emit(s, { type: 'patient-left', refId: p.id });
   }
+}
+
+/**
+ * Satu-satunya jalur pasien obat bebas menuju kasir: status `checkout`, meja pelayanan
+ * dikosongkan, XP pelayanan (pemain), dan pasien kategori `canceller` ditandai ingin membatalkan.
+ * Pegawai memakai `{ xp: false }`.
+ */
+export function toCheckout(s: GameState, p: Patient, opts: { xp?: boolean } = {}) {
+  p.status = 'checkout';
+  if (s.activePatientId === p.id) s.activePatientId = null;
+  if (opts.xp ?? true) addXp(s, XP.serve);
+  if (p.category === 'canceller') p.cancelRequested = true;
 }

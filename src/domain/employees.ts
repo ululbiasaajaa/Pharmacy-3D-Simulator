@@ -7,7 +7,7 @@ import { findCase } from './otcCases';
 import { addSaleItem, cancelSale, completeSale, findSale, openSale } from './pos';
 import { autoDraft, dispensePrescription, findPrescription, rejectPrescription, RESOLVABLE_ISSUES, confirmWithPrescriber } from './prescriptions';
 import { autoReorder, receiveOrder } from './procurement';
-import { addReputation, finishPatient, isFeatureUnlocked } from './progression';
+import { addReputation, finishPatient, isFeatureUnlocked, toCheckout } from './progression';
 import { chance, pick, rand, randInt } from './rng';
 import { minuteOfDay } from './time';
 import { FIRST_NAMES_F, FIRST_NAMES_M, LAST_NAMES } from '@/data/names';
@@ -292,8 +292,7 @@ export function employeeResolvePatient(s: GameState, e: Employee, p: Patient) {
         p.wrongAttempts += 1;
         e.errors += 1;
       }
-      p.status = 'checkout';
-      if (p.category === 'canceller') p.cancelRequested = true;
+      toCheckout(s, p, { xp: false });
       return;
     }
     case 'inquiry':
