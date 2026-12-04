@@ -179,6 +179,18 @@ describe('Layar pelayanan obat bebas (kasus swamedikasi)', () => {
     expect(useGame.getState().game!.caseLog[0].decision).toBe('rujuk');
   });
 
+  it('Mode Pembelajaran: "stok kosong" pada kasus rujuk dinilai seperti keputusan lain', () => {
+    const id = serveCase('sakit-kepala', 'sakit-kepala-hipertensi-hebat', 'learning');
+    render(<ServicePanel />);
+    fireEvent.click(screen.getByTestId('decision-beri'));
+    fireEvent.click(screen.getByTestId('decline-otc'));
+    expect(screen.getByText('Pasien dipersilakan pergi.')).toBeInTheDocument();
+    expect(screen.queryByText(/tidak bergantung pada ketersediaan/)).toBeNull();
+    expect(patientById(id).status).toBe('done');
+    expect(useGame.getState().game!.caseLog).toHaveLength(1);
+    expect(screen.getByTestId('case-feedback')).toHaveTextContent(/Predikat: .*seharusnya: Rujuk ke dokter/);
+  });
+
   it('kasus permintaan menyediakan pilihan tolak', () => {
     const id = serveCase('minta-amoksisilin', 'minta-amoksisilin-tenggorokan');
     render(<ServicePanel />);

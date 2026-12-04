@@ -9,7 +9,7 @@ import { chance, pick, rand, randInt, weightedPick } from './rng';
 import { minuteOfDay } from './time';
 import { recordCase } from './caseLog';
 import { golonganViolations, violationText } from './golongan';
-import { findCase, pickCase, reportViolations } from './otcCases';
+import { decisionGivesMedicine, findCase, gradePlayerCase, pickCase, reportViolations } from './otcCases';
 import { OTC_COMPLAINTS } from '@/data/otcCases';
 import { INFO_TOPICS, MEDICINES } from '@/data/medicines';
 import { FIRST_NAMES_F, FIRST_NAMES_M, LAST_NAMES } from '@/data/names';
@@ -370,14 +370,29 @@ function purchaseEvaluation(s: GameState, violations: CaseEvaluation['pelanggara
   };
 }
 
-/** Pemain menyatakan produk tidak tersedia / tidak dapat melayani permintaan OTC. */
-export function declineOtc(s: GameState, patientId: string): Result<{ justified: boolean }> {
+const STOCK_EMPTY_NOTICE = 'Stok memang kosong. Segera lakukan pengadaan.';
+
+/**
+ * Pemain menyatakan produk tidak tersedia / tidak dapat melayani permintaan OTC.
+ * Pada kasus yang seharusnya TIDAK diberi obat (rujuk/tolak/saran), pernyataan ini dinilai
+ * sebagai keputusan `beri` tanpa produk lewat jalur penilaian biasa, dengan pesan yang sama
+ * seperti stok kosong sungguhan agar tidak membocorkan keputusan yang benar.
+ */
+export function declineOtc(s: GameState, patientId: string, opts: { pio?: string[] } = {}): Result<{ justified: boolean; evaluation?: CaseEvaluation }> {
   const p = findPatient(s, patientId);
   if (!p || p.status !== 'serving') return fail('Pasien tidak sedang dilayani.');
   const c = p.complaintId && p.variantId ? findCase(p.complaintId, p.variantId) : undefined;
-  // Kasus rujuk/tolak tidak diselesaikan lewat "tidak tersedia" (akan lolos dari penilaian).
-  if (c && c.variant.keputusan !== 'beri' && c.variant.keputusan !== 'beri-dan-rujuk') {
-    return fail('Kasus ini tidak bergantung pada ketersediaan stok. Gunakan pilihan keputusan kasus (mis. rujuk ke dokter atau tolak permintaan).');
+  if (c && !decisionGivesMedicine(c.variant.keputusan)) {
+    if (p.caseDone) return fail('Kasus pasien ini sudah diputuskan.');
+    if (p.saleId) {
+      const sale = findSale(s, p.saleId);
+      if (sale?.status === 'open') cancelSale(s, sale.id, 'Tidak jadi membeli', { skipPatient: true });
+    }
+    const evaluation = gradePlayerCase(s, p, c, { decision: 'beri', items: [], pio: opts.pio ?? [], violations: [] });
+    notify(s, 'info', STOCK_EMPTY_NOTICE);
+    // Reputasi kasus diberikan saat tutup hari (caseLog), bukan saat dinyatakan.
+    finishPatient(s, p, 'served', 0, { reputation: false });
+    return ok({ justified: true, evaluation });
   }
   const products = c ? [...c.variant.produkWajib.flat(), ...c.variant.produkOpsional] : p.requestedItems.map((r) => r.medicineId);
   const available = products.some((id) => stockOf(s, id, 'any') > 0);
@@ -390,7 +405,7 @@ export function declineOtc(s: GameState, patientId: string): Result<{ justified:
     notify(s, 'warning', 'Sebenarnya produk yang sesuai tersedia. Pasien kecewa.');
   } else {
     addReputation(s, 0.2);
-    notify(s, 'info', 'Stok memang kosong. Segera lakukan pengadaan.');
+    notify(s, 'info', STOCK_EMPTY_NOTICE);
   }
   finishPatient(s, p, 'cancelled');
   return ok({ justified: !available });

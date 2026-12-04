@@ -222,6 +222,35 @@ export function reportViolations(s: GameState, violations: Violation[]) {
 }
 
 /**
+ * Menilai keputusan pemain lewat `evaluateOtcCase`, mencatatnya ke `caseLog`, dan menandai
+ * kasus pasien sudah diputuskan. Dipakai `decideOtc` dan `declineOtc` (stok kosong).
+ */
+export function gradePlayerCase(
+  s: GameState,
+  p: Patient,
+  c: { complaint: OtcComplaint; variant: OtcVariant },
+  input: { decision: OtcDecision; items: { medicineId: string; qty: number }[]; pio: string[]; violations: Violation[] },
+): CaseEvaluation {
+  const evaluation = evaluateOtcCase({ complaint: c.complaint, variant: c.variant, asked: p.asked ?? [], ...input });
+  recordCase(s, {
+    patientName: p.name,
+    age: p.age,
+    gender: p.gender,
+    complaintId: c.complaint.id,
+    variantId: c.variant.id,
+    handledBy: 'player',
+    handledByName: s.profile.name,
+    asked: [...(p.asked ?? [])],
+    decision: input.decision,
+    items: input.items,
+    pio: [...input.pio],
+    evaluation,
+  });
+  p.caseDone = true;
+  return evaluation;
+}
+
+/**
  * Pemain memutuskan kasus swamedikasi pasien yang sedang dilayani.
  * - `beri` / `beri-dan-rujuk`: keranjang harus terisi dan terjangkau; pasien menuju kasir.
  * - keputusan lain: transaksi terbuka dibatalkan dan pasien pulang (dilayani).
@@ -246,22 +275,7 @@ export function decideOtc(s: GameState, patientId: string, input: { decision: Ot
   const violations = gives ? golonganViolations(s.medicines, items, 'apoteker') : [];
   reportViolations(s, violations);
 
-  const evaluation = evaluateOtcCase({ complaint: c.complaint, variant: c.variant, asked: p.asked ?? [], decision: input.decision, items, pio: input.pio, violations });
-  recordCase(s, {
-    patientName: p.name,
-    age: p.age,
-    gender: p.gender,
-    complaintId: c.complaint.id,
-    variantId: c.variant.id,
-    handledBy: 'player',
-    handledByName: s.profile.name,
-    asked: [...(p.asked ?? [])],
-    decision: input.decision,
-    items,
-    pio: [...input.pio],
-    evaluation,
-  });
-  p.caseDone = true;
+  const evaluation = gradePlayerCase(s, p, c, { decision: input.decision, items, pio: input.pio, violations });
 
   if (gives) {
     toCheckout(s, p);

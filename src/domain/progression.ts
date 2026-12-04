@@ -55,8 +55,9 @@ export function addReputation(s: GameState, delta: number) {
 /**
  * Menutup kunjungan pasien: memperbarui status, statistik, reputasi, dan riwayat.
  * Idempoten — pasien yang sudah selesai/pergi tidak diproses ulang.
+ * `reputation: false` menahan reputasi pelayanan (kasus dinilai saat tutup hari).
  */
-export function finishPatient(s: GameState, p: Patient, outcome: PatientVisit['outcome'], spent = 0) {
+export function finishPatient(s: GameState, p: Patient, outcome: PatientVisit['outcome'], spent = 0, opts: { reputation?: boolean } = {}) {
   if (p.status === 'done' || p.status === 'left') return;
   p.visits.push({ at: s.time.now, outcome, spent });
   p.leftAt = s.time.now;
@@ -70,7 +71,7 @@ export function finishPatient(s: GameState, p: Patient, outcome: PatientVisit['o
     s.stats.patientsServed += 1;
     const patienceFactor = p.maxPatience > 0 ? p.patience / p.maxPatience : 1;
     p.satisfaction = Math.round(Math.max(0, Math.min(100, 40 + patienceFactor * 60 - p.wrongAttempts * 10)));
-    addReputation(s, PATIENTS.reputationGainOnServe * (0.5 + p.satisfaction / 100));
+    if (opts.reputation ?? true) addReputation(s, PATIENTS.reputationGainOnServe * (0.5 + p.satisfaction / 100));
     emit(s, { type: 'patient-served', refId: p.id });
   } else {
     p.status = 'left';

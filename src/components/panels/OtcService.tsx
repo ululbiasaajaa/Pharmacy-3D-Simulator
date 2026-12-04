@@ -382,12 +382,11 @@ export function OtcService({ p }: { p: Patient }) {
             {(!kasus || handsOver) && (
               <Button
                 variant="danger"
-                onClick={() =>
-                  fb.show(
-                    act((s) => declineOtc(s, p.id)),
-                    'Pasien dipersilakan pergi.',
-                  )
-                }
+                onClick={() => {
+                  const r = act((s) => declineOtc(s, p.id, { pio: pio() }));
+                  if (r?.ok && r.value?.evaluation) setEvaluation(r.value.evaluation);
+                  fb.show(r, 'Pasien dipersilakan pergi.');
+                }}
                 data-testid="decline-otc"
                 title="Produk yang sesuai tidak tersedia di apotek"
               >

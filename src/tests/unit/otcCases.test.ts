@@ -483,15 +483,41 @@ describe('Fix round 1: declineOtc pada kasus rujuk/tolak', () => {
     ['sakit-kepala', 'sakit-kepala-hipertensi-hebat'],
     ['minta-amoksisilin', 'minta-amoksisilin-tenggorokan'],
   ] as const) {
-    it(`"tidak tersedia" ditolak untuk ${variantId} dan state tidak berubah`, () => {
+    it(`"tidak tersedia" pada ${variantId} dinilai sebagai keputusan beri tanpa obat, tanpa petunjuk jawaban`, () => {
       const { s, p } = servingCase(complaintId, variantId);
       addBatch(s, 'pct-500', 5, 100);
       addToPatientCart(s, p.id, 'pct-500', 1);
-      const before = JSON.stringify({ rep: s.progression.reputation, patients: s.patients, sales: s.sales, caseLog: s.caseLog, notes: s.notifications, stats: s.stats, active: s.activePatientId });
-      const r = declineOtc(s, p.id);
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.error).toMatch(/rujuk|tolak/i);
-      expect(JSON.stringify({ rep: s.progression.reputation, patients: s.patients, sales: s.sales, caseLog: s.caseLog, notes: s.notifications, stats: s.stats, active: s.activePatientId })).toBe(before);
+      const saleId = p.saleId!;
+      askAnamnesis(s, p.id, 'tanda-bahaya');
+      const { complaint, variant } = caseOf(complaintId, variantId);
+      const pio = [complaint.saran[0].id];
+      const rep = s.progression.reputation;
+      const notesBefore = s.notifications.length;
+
+      const r = declineOtc(s, p.id, { pio });
+      expect(r.ok).toBe(true);
+      // Kasus tercatat lewat jalur penilaian biasa: keputusan beri, tanpa produk.
+      expect(s.caseLog).toHaveLength(1);
+      const rec = s.caseLog[0];
+      expect(rec.decision).toBe('beri');
+      expect(rec.items).toEqual([]);
+      expect(rec.pio).toEqual(pio);
+      expect(rec.asked).toEqual(['tanda-bahaya']);
+      expect(rec.evaluation.keputusan).toEqual({ dipilih: 'beri', seharusnya: variant.keputusan, benar: false });
+      expect(rec.evaluation).toEqual(evaluate(complaintId, variantId, { asked: ['tanda-bahaya'], decision: 'beri', pio }));
+      if (r.ok) expect(r.value!.evaluation).toEqual(rec.evaluation);
+      expect(p.caseDone).toBe(true);
+      // Transaksi dibatalkan, pasien selesai, reputasi tidak berubah saat dinyatakan.
+      expect(findSale(s, saleId)!.status).toBe('cancelled');
+      expect(p.status).toBe('done');
+      expect(s.activePatientId).toBeNull();
+      expect(s.progression.reputation).toBe(rep);
+      // Pesan sama dengan stok kosong sungguhan; tidak menyebut rujuk/tolak.
+      const notes = s.notifications.slice(notesBefore);
+      expect(notes.map((n) => n.message)).toEqual(['Stok memang kosong. Segera lakukan pengadaan.']);
+      expect(notes.some((n) => /rujuk|tolak|dokter/i.test(n.message))).toBe(false);
+      // Tidak bisa diputuskan dua kali.
+      expect(decideOtc(s, p.id, { decision: 'rujuk', pio: [] }).ok).toBe(false);
     });
   }
 
