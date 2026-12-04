@@ -16,7 +16,8 @@ export type PanelId =
   | 'pause'
   | 'report'
   | 'lessons'
-  | 'challenge';
+  | 'challenge'
+  | 'reference';
 
 export interface PanelArgs {
   /** Mode inventaris: 'manage' bila dibuka dari lemari/rak (atau akses cepat). */
@@ -27,6 +28,8 @@ export interface PanelArgs {
   objectId?: string;
   tab?: string;
   refrigerated?: boolean;
+  /** Halaman panduan buku referensi (mis. 'golongan'). */
+  page?: string;
 }
 
 export interface FocusTarget {

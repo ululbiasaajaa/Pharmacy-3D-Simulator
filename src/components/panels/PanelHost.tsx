@@ -14,6 +14,7 @@ import { PauseMenu } from './PauseMenu';
 import { ReportPanel } from './ReportPanel';
 import { LessonsPanel } from './LessonsPanel';
 import { ChallengePanel } from './ChallengePanel';
+import { ReferencePanel } from './ReferencePanel';
 
 export function PanelHost({ quickAccess }: { quickAccess: boolean }) {
   const panel = useUi((s) => s.panel);
@@ -49,6 +50,8 @@ export function PanelHost({ quickAccess }: { quickAccess: boolean }) {
       return <LessonsPanel />;
     case 'challenge':
       return <ChallengePanel />;
+    case 'reference':
+      return <ReferencePanel key={`${args.medicineId ?? ''}|${args.page ?? ''}`} medicineId={args.medicineId} page={args.page} />;
     default:
       return null;
   }

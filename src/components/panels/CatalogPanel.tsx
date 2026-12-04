@@ -4,6 +4,7 @@ import { Badge, Button, Modal, inputClass } from '@/components/ui/primitives';
 import { BatchBadge, formatExpiry, SimNote, useGameState } from './shared';
 import { fefoSort, LOCATION_LABELS, stockOf } from '@/domain/inventory';
 import { CATEGORY_LABELS } from '@/data/medicines';
+import { monographOf } from '@/data/monographs';
 import { formatMoney } from '@/domain/time';
 import type { ContentStatus, MedicineCategory } from '@/domain/types';
 
@@ -104,9 +105,16 @@ export function CatalogPanel() {
                     </li>
                   ))}
               </ul>
-              <Button size="sm" onClick={() => openPanel('inventory', { category: med.category })}>
-                Buka di inventaris
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => openPanel('inventory', { category: med.category })}>
+                  Buka di inventaris
+                </Button>
+                {monographOf(med.id) && (
+                  <Button size="sm" data-testid="catalog-open-reference" onClick={() => openPanel('reference', { medicineId: med.id })}>
+                    Buka di buku referensi
+                  </Button>
+                )}
+              </div>
             </div>
           )}
         </div>

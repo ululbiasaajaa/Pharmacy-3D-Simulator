@@ -18,6 +18,7 @@ interface Tile {
 
 const TILES: Tile[] = [
   { panel: 'catalog', label: 'Katalog Obat', icon: '📚' },
+  { panel: 'reference', label: 'Buku Referensi', icon: '📖', hint: 'Monografi obat & panduan pelayanan' },
   { panel: 'inventory', label: 'Inventaris', icon: '📦', hint: 'Lihat stok; kelola di lemari/rak' },
   { panel: 'missions', label: 'Misi & Progres', icon: '🎯' },
   { panel: 'finance', label: 'Keuangan', icon: '💰', feature: 'finance' },
