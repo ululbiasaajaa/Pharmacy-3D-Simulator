@@ -21,15 +21,26 @@ export const LESSONS: LessonDef[] = [
   {
     id: 'lesson-otc',
     title: '1. Pelayanan Obat Bebas & Kasir',
-    summary: 'Dengarkan keluhan, pilih produk yang sesuai aturan simulasi, lalu selesaikan pembayaran.',
+    summary: 'Dengarkan keluhan, tanyakan hal penting, putuskan, sampaikan informasi obat, lalu selesaikan pembayaran.',
     intro: [
-      'Pasien datang dengan keluhan ringan. Dalam permainan ini, setiap keluhan dipetakan ke beberapa produk yang dianggap sesuai.',
-      'Setelah produk dipilih, pasien diarahkan ke kasir untuk membayar.',
+      'Pasien datang dengan keluhan ringan. Keluhan yang sama bisa butuh penanganan berbeda: obat yang aman untuk satu orang belum tentu aman untuk orang lain.',
+      'Sebelum memilih obat, tanyakan: untuk siapa obatnya, sudah berapa lama, gejala lain, obat yang sedang diminum, kondisi khusus (hamil/menyusui, penyakit lain, alergi), dan tanda bahaya. Setiap jawaban tercatat di kartu pasien.',
+      'Lalu putuskan: beri obat, beri obat sambil menyarankan ke dokter, beri saran tanpa obat, atau rujuk ke dokter. Bila memberi obat, centang informasi obat yang kamu sampaikan kepada pasien sebelum mengirimnya ke kasir.',
+      'Di Mode Pembelajaran, penilaian kasus dan penjelasannya langsung tampil setelah kamu memutuskan.',
     ],
-    steps: ['Buka Meja Pelayanan (E)', 'Dengarkan keluhan pasien', 'Tambahkan produk yang sesuai ke keranjang', 'Kirim ke kasir', 'Selesaikan pembayaran di Mesin Kasir'],
+    steps: [
+      'Buka Meja Pelayanan (E) dan dengarkan keluhan pasien',
+      'Tanyakan hal penting: untuk siapa, kondisi khusus, obat lain, tanda bahaya',
+      'Putuskan: beri obat, beri saran, atau rujuk ke dokter',
+      'Pilih produk dan centang informasi obat yang disampaikan',
+      'Kirim ke kasir dan selesaikan pembayaran di Mesin Kasir',
+    ],
     setup: 'otc',
-    objectives: [{ stat: 'salesCompleted', target: 1, label: 'Selesaikan 1 transaksi' }],
-    source: 'Contoh simulasi — pemetaan keluhan → produk adalah aturan permainan.',
+    objectives: [
+      { stat: 'otcCases', target: 1, label: 'Putuskan 1 kasus swamedikasi' },
+      { stat: 'salesCompleted', target: 1, label: 'Selesaikan 1 transaksi' },
+    ],
+    source: 'Contoh simulasi — kasus dan penilaiannya berstatus draf (perlu ditinjau); pola tanya mengikuti WWHAM/ASMETHOD.',
   },
   {
     id: 'lesson-rx',

@@ -1,34 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { act } from '@/stores/gameStore';
 import { useUi } from '@/stores/uiStore';
-import { Badge, Button, Empty, Modal, NumberStepper, ProgressBar, Tabs, inputClass } from '@/components/ui/primitives';
-import { GolonganBadge } from '@/components/ui/GolonganBadge';
+import { Badge, Button, Empty, Modal, ProgressBar, Tabs } from '@/components/ui/primitives';
 import { useFeedback, useGameState, SimNote } from './shared';
 import { PrescriptionWizard } from './PrescriptionWizard';
-import {
-  addToPatientCart,
-  answerInfo,
-  answerInquiry,
-  callNextPatient,
-  CATEGORY_LABELS,
-  declineOtc,
-  findPatient,
-  returnToQueue,
-  sendToCheckout,
-  STATUS_LABELS,
-} from '@/domain/patients';
-import { removeSaleItem, setSaleItemQty } from '@/domain/pos';
+import { OtcService } from './OtcService';
+import { ReferenceBook } from './ReferencePanel';
+import { answerInfo, answerInquiry, callNextPatient, CATEGORY_LABELS, findPatient, returnToQueue, STATUS_LABELS } from '@/domain/patients';
 import { acceptCompoundingRequest, declineCompoundingRequest, findRecipe, missingIngredients, recipeAvailable } from '@/domain/compounding';
 import { stockOf } from '@/domain/inventory';
 import { isFeatureUnlocked } from '@/domain/progression';
-import { tutorialSignal } from '@/domain/guidance';
 import { optionOrder } from '@/domain/optionOrder';
-import { askAnamnesis, decideOtc, findCase } from '@/domain/otcCases';
-import { CATEGORY_LABELS as MED_CATEGORY, INFO_TOPICS } from '@/data/medicines';
-import { ANAMNESIS_QUESTIONS } from '@/data/otcCases';
+import { INFO_TOPICS } from '@/data/medicines';
 import { formatMoney } from '@/domain/time';
 import { patientFarewell, patientLine } from '@/services/ai/aiService';
-import type { GameState, Patient } from '@/domain/types';
+import type { Patient } from '@/domain/types';
 
 function PatientCard({ p }: { p: Patient }) {
   const game = useGameState();
@@ -68,156 +54,6 @@ function PatientCard({ p }: { p: Patient }) {
         💬 “{dialogue?.text ?? '…'}” {dialogue?.source === 'ai' && <span className="text-muted text-[10px]">(AI)</span>}
       </div>
       <div className="text-muted mt-2 text-xs">Kebutuhan: {p.need}</div>
-    </div>
-  );
-}
-
-function ProductPicker({ game, patient, onResult }: { game: GameState; patient: Patient; onResult: (r: ReturnType<typeof addToPatientCart> | undefined) => void }) {
-  const [q, setQ] = useState('');
-  const [qty, setQty] = useState(1);
-  const list = useMemo(
-    () =>
-      game.medicines
-        .filter((m) => m.active && m.category !== 'bahan-racik')
-        .filter((m) => !q || `${m.name} ${m.genericName}`.toLowerCase().includes(q.toLowerCase()))
-        .slice(0, 40),
-    [game.medicines, q],
-  );
-  return (
-    <div>
-      <div className="mb-2 flex gap-2">
-        <input className={inputClass} placeholder="Cari produk (nama/generik)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari produk" data-testid="product-search" />
-        <NumberStepper value={qty} onChange={setQty} min={1} max={10} label="Jumlah" />
-      </div>
-      <div className="scroll-thin max-h-64 space-y-1 overflow-y-auto pr-1">
-        {list.map((m) => {
-          const shelf = stockOf(game, m.id, 'shelf');
-          return (
-            <div key={m.id} className="flex items-center justify-between gap-2 rounded-lg border border-ink-700 px-2 py-1.5 text-sm">
-              <div className="min-w-0">
-                <div className="truncate font-medium">
-                  {m.name} <GolonganBadge med={m} />
-                </div>
-                <div className="text-muted text-xs">
-                  {MED_CATEGORY[m.category]} · {formatMoney(m.sellPrice)}/{m.unit} · rak {shelf}
-                  {m.prescriptionOnly && <span className="text-sky-300"> · perlu resep</span>}
-                </div>
-              </div>
-              <Button size="sm" disabled={shelf <= 0} title={shelf <= 0 ? 'Stok rak kosong' : undefined} onClick={() => onResult(act((s) => addToPatientCart(s, patient.id, m.id, qty)))} data-testid={`add-${m.id}`}>
-                + Tambah
-              </Button>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function OtcService({ p }: { p: Patient }) {
-  const game = useGameState();
-  const fb = useFeedback();
-  const [answers, setAnswers] = useState<{ id: string; q: string; a: string }[]>([]);
-  const sale = p.saleId ? game.sales.find((x) => x.id === p.saleId && x.status === 'open') : undefined;
-  const kasus = p.complaintId && p.variantId ? findCase(p.complaintId, p.variantId) : undefined;
-  // Sementara (Task 5 menulis ulang alur ini): anamnesis sederhana + keputusan tanpa pilihan informasi obat.
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <div>
-        {fb.node}
-        {kasus && (
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            {ANAMNESIS_QUESTIONS.map((q) => (
-              <Button key={q.id} size="sm" variant={p.asked?.includes(q.id) ? 'ghost' : undefined} onClick={() => {
-                const r = act((s) => askAnamnesis(s, p.id, q.id));
-                if (r?.ok) setAnswers((prev) => [...prev.filter((x) => x.id !== q.id), { id: q.id, q: q.id === 'tanda-bahaya' ? kasus.complaint.tandaBahaya : q.label, a: r.value ?? '' }]);
-                else fb.show(r);
-              }}>
-                {q.label}
-              </Button>
-            ))}
-          </div>
-        )}
-        <div className="mb-3 flex flex-wrap gap-2">
-          {kasus && (
-            <>
-              <Button size="sm" onClick={() => fb.show(act((s) => decideOtc(s, p.id, { decision: 'rujuk', pio: [] })), 'Pasien disarankan ke dokter.')}>
-                Rujuk ke dokter
-              </Button>
-              {kasus.complaint.kind === 'permintaan' && (
-                <Button size="sm" onClick={() => fb.show(act((s) => decideOtc(s, p.id, { decision: 'tolak', pio: [] })), 'Permintaan ditolak dengan penjelasan.')}>
-                  Tolak permintaan
-                </Button>
-              )}
-            </>
-          )}
-          <Button size="sm" variant="danger" onClick={() => fb.show(act((s) => declineOtc(s, p.id)), 'Pasien dipersilakan pergi.')}>
-            Tidak tersedia
-          </Button>
-        </div>
-        {answers.map((x) => (
-          <div key={x.id} className="mb-2 rounded-lg bg-ink-900 px-3 py-2 text-sm">
-            <div className="text-muted text-xs">{x.q}</div>💬 “{x.a}”
-          </div>
-        ))}
-        <ProductPicker game={game} patient={p} onResult={(r) => r && !r.ok && fb.show(r)} />
-      </div>
-      <div className="rounded-xl border border-ink-600 bg-ink-850 p-3">
-        <div className="mb-2 font-semibold">Keranjang</div>
-        {!sale || sale.items.length === 0 ? (
-          <Empty>Belum ada produk.</Empty>
-        ) : (
-          <div className="space-y-2">
-            {sale.items.map((it) => {
-              const m = game.medicines.find((x) => x.id === it.medicineId);
-              return (
-                <div key={it.medicineId} className="flex items-center justify-between gap-2 text-sm">
-                  <div className="min-w-0 truncate">{m?.name}</div>
-                  <div className="flex items-center gap-2">
-                    <NumberStepper value={it.qty} min={0} max={20} label={m?.name} onChange={(v) => fb.show(act((s) => setSaleItemQty(s, sale.id, it.medicineId, v)))} />
-                    <span className="w-24 text-right tabular-nums">{formatMoney(it.qty * it.unitPrice)}</span>
-                    <Button size="sm" variant="ghost" aria-label="Hapus item" onClick={() => act((s) => removeSaleItem(s, sale.id, it.medicineId))}>
-                      ✕
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-            <div className="border-t border-ink-700 pt-2 text-sm">
-              <div className="flex justify-between">
-                <span>Subtotal</span>
-                <span className="tabular-nums">{formatMoney(sale.subtotal)}</span>
-              </div>
-              {sale.discount > 0 && (
-                <div className="flex justify-between text-emerald-300">
-                  <span>Diskon promo</span>
-                  <span className="tabular-nums">−{formatMoney(sale.discount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between font-semibold">
-                <span>Total</span>
-                <span className="tabular-nums">{formatMoney(sale.total)}</span>
-              </div>
-            </div>
-          </div>
-        )}
-        <Button
-          variant="primary"
-          className="mt-3 w-full"
-          disabled={!sale || sale.items.length === 0}
-          data-testid="send-checkout"
-          onClick={() => {
-            const r = act((s) => {
-              const res = kasus ? decideOtc(s, p.id, { decision: 'beri', pio: [] }) : sendToCheckout(s, p.id);
-              if (res.ok) tutorialSignal(s, 'sent-to-checkout');
-              return res;
-            });
-            fb.show(r);
-          }}
-        >
-          Kirim ke kasir →
-        </Button>
-      </div>
     </div>
   );
 }
@@ -385,73 +221,96 @@ export function ServicePanel({ initialTab }: { initialTab?: string }) {
   }, [game.activePatientId]);
   const p = findPatient(game, game.activePatientId ?? viewId);
   const finished = !!p && p.status !== 'serving';
+  // Buku referensi dibuka di panel samping tanpa menutup kasus yang sedang berjalan.
+  const [showRef, setShowRef] = useState(false);
   return (
-    <Modal title="Meja Pelayanan" subtitle={`Antrean: ${game.queue.length} pasien · ${game.time.phase === 'open' ? 'apotek buka' : 'apotek belum buka'}`} onClose={close} testId="panel-service">
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: 'current', label: p ? `Melayani: ${p.name}` : 'Pasien saat ini' },
-          { id: 'queue', label: `Antrean (${game.queue.length})` },
-        ]}
-      />
-      {tab === 'queue' && <QueueList />}
-      {tab === 'current' && (
-        <>
-          {fb.node}
-          {!p ? (
-            <div className="space-y-3">
-              <Empty>Tidak ada pasien di meja pelayanan.</Empty>
-              <div className="flex justify-center">
-                <Button variant="primary" disabled={game.time.phase !== 'open' || game.queue.length === 0} onClick={() => fb.show(act((s) => callNextPatient(s)), 'Pasien dipanggil ke meja pelayanan.')} data-testid="call-next">
-                  Panggil pasien berikutnya
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-              <div className="space-y-2">
-                <PatientCard p={p} />
-                {!finished && (
-                  <Button size="sm" variant="ghost" onClick={() => fb.show(act((s) => returnToQueue(s, p.id)), 'Pasien dipersilakan menunggu kembali.')}>
-                    ↩ Persilakan menunggu dulu
-                  </Button>
-                )}
-              </div>
-              <div>
-                {finished && (
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-600 bg-brand-900/40 px-3 py-2 text-sm" role="status" data-testid="service-finished">
-                    <span>
-                      Pelayanan {p.name} selesai — status: <strong>{STATUS_LABELS[p.status]}</strong>
-                      <span className="mt-0.5 block text-xs text-slate-200" data-testid="patient-farewell">
-                        💬 “{patientFarewell(p)}”
-                      </span>
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      disabled={game.queue.length === 0 || game.time.phase !== 'open'}
-                      onClick={() => {
-                        const r = act((s) => callNextPatient(s));
-                        if (r?.ok) setViewId(r.value!.id);
-                        else fb.show(r);
-                      }}
-                      data-testid="next-patient"
-                    >
-                      Pasien berikutnya →
+    <Modal
+      title="Meja Pelayanan"
+      subtitle={`Antrean: ${game.queue.length} pasien · ${game.time.phase === 'open' ? 'apotek buka' : 'apotek belum buka'}`}
+      onClose={close}
+      testId="panel-service"
+      width={showRef ? 'max-w-7xl' : 'max-w-6xl'}
+    >
+      <div className={showRef ? 'grid gap-4 xl:grid-cols-[1fr_340px]' : undefined}>
+        <div className="min-w-0">
+          <div className="mb-2 flex justify-end">
+            <Button size="sm" variant="ghost" aria-pressed={showRef} aria-controls={showRef ? 'service-reference' : undefined} onClick={() => setShowRef((v) => !v)} data-testid="toggle-reference">
+              📖 {showRef ? 'Tutup buku referensi' : 'Buka buku referensi'}
+            </Button>
+          </div>
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: 'current', label: p ? `Melayani: ${p.name}` : 'Pasien saat ini' },
+              { id: 'queue', label: `Antrean (${game.queue.length})` },
+            ]}
+          />
+          {tab === 'queue' && <QueueList />}
+          {tab === 'current' && (
+            <>
+              {fb.node}
+              {!p ? (
+                <div className="space-y-3">
+                  <Empty>Tidak ada pasien di meja pelayanan.</Empty>
+                  <div className="flex justify-center">
+                    <Button variant="primary" disabled={game.time.phase !== 'open' || game.queue.length === 0} onClick={() => fb.show(act((s) => callNextPatient(s)), 'Pasien dipanggil ke meja pelayanan.')} data-testid="call-next">
+                      Panggil pasien berikutnya
                     </Button>
                   </div>
-                )}
-                {(p.category === 'otc' || p.category === 'canceller') && <OtcService p={p} />}
-                {p.category === 'inquiry' && <InquiryService p={p} />}
-                {p.category === 'info' && <InfoService p={p} />}
-                {(p.category === 'prescription' || p.category === 'refill') && p.prescriptionId && <PrescriptionWizard key={p.prescriptionId} rxId={p.prescriptionId} />}
-                {p.category === 'compounding' && <CompoundingIntake p={p} />}
-              </div>
-            </div>
+                </div>
+              ) : (
+                <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
+                  <div className="space-y-2">
+                    <PatientCard p={p} />
+                    {!finished && (
+                      <Button size="sm" variant="ghost" onClick={() => fb.show(act((s) => returnToQueue(s, p.id)), 'Pasien dipersilakan menunggu kembali.')}>
+                        ↩ Persilakan menunggu dulu
+                      </Button>
+                    )}
+                  </div>
+                  <div>
+                    {finished && (
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-600 bg-brand-900/40 px-3 py-2 text-sm" role="status" data-testid="service-finished">
+                        <span>
+                          Pelayanan {p.name} selesai — status: <strong>{STATUS_LABELS[p.status]}</strong>
+                          <span className="mt-0.5 block text-xs text-slate-200" data-testid="patient-farewell">
+                            💬 “{patientFarewell(p)}”
+                          </span>
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          disabled={game.queue.length === 0 || game.time.phase !== 'open'}
+                          onClick={() => {
+                            const r = act((s) => callNextPatient(s));
+                            if (r?.ok) setViewId(r.value!.id);
+                            else fb.show(r);
+                          }}
+                          data-testid="next-patient"
+                        >
+                          Pasien berikutnya →
+                        </Button>
+                      </div>
+                    )}
+                    {(p.category === 'otc' || p.category === 'canceller') && <OtcService key={p.id} p={p} />}
+                    {p.category === 'inquiry' && <InquiryService p={p} />}
+                    {p.category === 'info' && <InfoService p={p} />}
+                    {(p.category === 'prescription' || p.category === 'refill') && p.prescriptionId && <PrescriptionWizard key={p.prescriptionId} rxId={p.prescriptionId} />}
+                    {p.category === 'compounding' && <CompoundingIntake p={p} />}
+                  </div>
+                </div>
+              )}
+            </>
           )}
-        </>
-      )}
+        </div>
+        {showRef && (
+          <aside id="service-reference" aria-label="Buku referensi" className="rounded-xl border border-ink-600 bg-ink-850 p-3" data-testid="service-reference">
+            <div className="mb-2 text-sm font-semibold">📖 Buku referensi</div>
+            <ReferenceBook compact />
+          </aside>
+        )}
+      </div>
     </Modal>
   );
 }

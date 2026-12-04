@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createNewGame } from '@/domain/newGame';
 import { advanceTime, openPharmacy, postProcess } from '@/domain/simulation';
-import { tutorialAwaits, tutorialSignal } from '@/domain/guidance';
+import { evaluateLesson, startLesson, tutorialAwaits, tutorialSignal } from '@/domain/guidance';
+import { addToPatientCart, callNextPatient } from '@/domain/patients';
+import { askAnamnesis, decideOtc, findCase, requiredPio } from '@/domain/otcCases';
+import { completeSale } from '@/domain/pos';
+import { LESSONS } from '@/data/lessons';
+import { newState } from '../helpers';
 import { finishPatient } from '@/domain/progression';
 import { TUTORIAL_STEPS } from '@/data/tutorial';
 import type { GameState } from '@/domain/types';
@@ -56,5 +61,36 @@ describe('Tutorial', () => {
     postProcess(s);
     expect(s.tutorial.active).toBe(true);
     expect(s.patients.some((p) => !p.scripted)).toBe(true);
+  });
+});
+
+describe('Pelajaran 1: Pelayanan Obat Bebas', () => {
+  it('mengajarkan dengarkan → tanya → putuskan → informasi obat → kasir dan menilai kasusnya', () => {
+    const def = LESSONS.find((l) => l.id === 'lesson-otc')!;
+    expect(def.steps.join(' ')).toMatch(/[Tt]anya/);
+    expect(def.steps.join(' ')).toMatch(/[Pp]utus/);
+    expect(def.steps.join(' ')).toMatch(/[Ii]nformasi obat/);
+    expect(def.objectives.map((o) => o.stat)).toContain('otcCases');
+    expect([def.summary, ...def.intro].join(' ')).not.toMatch(/aturan simulasi/);
+
+    const s = newState('learning', { open: true });
+    expect(startLesson(s, 'lesson-otc').ok).toBe(true);
+    const p = s.patients.find((x) => x.scripted)!;
+    expect(p.variantId).toBe('sakit-kepala-dewasa');
+    callNextPatient(s, p.id);
+    askAnamnesis(s, p.id, 'tanda-bahaya');
+    addToPatientCart(s, p.id, 'pct-500', 1);
+    const c = findCase(p.complaintId!, p.variantId!)!;
+    expect(decideOtc(s, p.id, { decision: 'beri', pio: requiredPio(c.variant, ['pct-500']) }).ok).toBe(true);
+    completeSale(s, p.saleId!, 'cash');
+    evaluateLesson(s);
+    expect(s.lessons.completed).toContain('lesson-otc');
+    expect(s.lessons.feedback.at(-1)!.lines.join(' ')).toMatch(/Tepat/);
+  });
+
+  it('langkah tutorial "Layani pasien" mengajak bertanya sebelum memilih obat', () => {
+    const serve = TUTORIAL_STEPS.find((st) => st.id === 'serve')!;
+    expect(serve.text).toMatch(/[Tt]anya/);
+    expect(serve.text).toMatch(/informasi obat/);
   });
 });

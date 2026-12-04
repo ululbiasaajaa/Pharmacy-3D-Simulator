@@ -53,6 +53,20 @@ describe('Layanan AI opsional', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it('AI menerima kalimat pembuka dari varian kasus, bukan hanya label keluhan', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) }));
+    await checkAiAvailable();
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ text: 'Permisi, saya mau beli amoksisilin.', source: 'ai' }) });
+    vi.stubGlobal('fetch', fetchSpy);
+    setAiEnabled(true);
+    const s = newState('career', { open: true });
+    const p = spawnPatient(s, { category: 'otc', complaintId: 'minta-amoksisilin', variantId: 'minta-amoksisilin-tenggorokan' })!;
+    await patientLine(s, p);
+    const body = JSON.parse(fetchSpy.mock.calls[0][1].body as string);
+    expect(body.kind).toBe('patient-dialog');
+    expect(body.context.need).toBe('Saya mau beli amoksisilin satu strip. Tenggorokan saya sakit, biasanya sembuh pakai itu.');
+  });
+
   it('jatuh ke teks lokal bila proxy gagal', async () => {
     setAiEnabled(true);
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));

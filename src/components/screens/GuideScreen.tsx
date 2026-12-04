@@ -23,7 +23,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: 'Jenis pasien',
     body: [
-      'Obat bebas — dengarkan keluhan, pilih produk yang sesuai (aturan simulasi), lalu kirim ke kasir.',
+      'Obat bebas — dengarkan keluhan, tanyakan hal penting, putuskan (beri obat, saran, atau rujuk), sampaikan informasi obat, lalu kirim ke kasir.',
       'Resep & tebus ulang — periksa kelengkapan, cocokkan obat, pilih batch (FEFO), jumlah, etiket, lalu serahkan.',
       'Tanya ketersediaan — jawab sesuai stok layak (rak + gudang).',
       'Informasi umum — pilih jawaban yang tepat.',

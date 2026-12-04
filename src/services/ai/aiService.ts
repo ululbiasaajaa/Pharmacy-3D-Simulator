@@ -108,6 +108,14 @@ export function moodOf(p: Patient) {
   return r > 0.7 ? 'tenang' : r > 0.35 ? 'mulai tidak sabar' : 'kesal';
 }
 
+/** Kalimat pembuka kasus swamedikasi: dari varian (mis. kasus permintaan) atau keluhannya. */
+export function caseOpening(p: Patient): string | undefined {
+  const c = p.complaintId && p.variantId ? findCase(p.complaintId, p.variantId) : undefined;
+  if (!c) return undefined;
+  const lines = c.variant.pembuka ?? c.complaint.pembuka;
+  return lines[p.appearance % lines.length];
+}
+
 /** Dialog pembuka lokal yang terhubung dengan kategori & kondisi pasien. */
 export function localPatientLine(s: GameState, p: Patient): string {
   const mood = moodOf(p);
@@ -115,12 +123,8 @@ export function localPatientLine(s: GameState, p: Patient): string {
   switch (p.category) {
     case 'otc':
     case 'canceller': {
-      const c = p.complaintId && p.variantId ? findCase(p.complaintId, p.variantId) : undefined;
-      if (c) {
-        const lines = c.variant.pembuka ?? c.complaint.pembuka;
-        const line = lines[p.appearance % lines.length];
-        return `${prefix}${line.charAt(0).toLowerCase()}${line.slice(1)}`;
-      }
+      const line = caseOpening(p);
+      if (line) return `${prefix}${line.charAt(0).toLowerCase()}${line.slice(1)}`;
       const req = p.requestedItems[0];
       const med = s.medicines.find((m) => m.id === req?.medicineId);
       return `${prefix}saya mau beli ${req?.qty ?? 1} ${med?.unit ?? ''} ${med?.name ?? 'obat'}.`;
@@ -146,7 +150,8 @@ export function patientLine(s: GameState, p: Patient): Promise<AiText> {
   const local = localPatientLine(s, p);
   // Pasien skenario memakai teks lokal agar tutorial/pelajaran konsisten.
   if (p.scripted) return Promise.resolve({ text: local, source: 'local' });
-  return withFallback('patient-dialog', { name: p.name, age: p.age, need: p.need, mood: moodOf(p) }, local);
+  // AI hanya memperhalus kalimat pembuka kasus; isi keluhan tetap dari data varian.
+  return withFallback('patient-dialog', { name: p.name, age: p.age, need: caseOpening(p) ?? p.need, mood: moodOf(p) }, local);
 }
 
 /** Tanggapan pasien setelah pelayanan, berdasarkan hasil & kepuasan yang tercatat. */

@@ -35,7 +35,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'serve',
     title: 'Layani pasien',
-    text: 'Pasien pertama sudah menunggu. Pergi ke Meja Pelayanan dan tekan E. Dengarkan kebutuhannya, tambahkan produk ke keranjang, lalu kirim ke kasir.',
+    text: 'Pasien pertama sudah menunggu. Pergi ke Meja Pelayanan dan tekan E. Dengarkan keluhannya, lalu tanyakan hal penting (mis. untuk siapa obatnya dan tanda bahaya). Putuskan pelayanannya, tambahkan produk ke keranjang, centang informasi obat yang kamu sampaikan, lalu kirim ke kasir.',
     signal: 'sent-to-checkout',
   },
   {

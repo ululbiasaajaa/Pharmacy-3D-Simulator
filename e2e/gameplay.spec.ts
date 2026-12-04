@@ -48,8 +48,14 @@ test('permainan baru → tutorial → layani → transaksi → stok → pengadaa
   await page.getByTestId('call-next').click();
   await expect(page.getByTestId('active-patient-name')).toBeVisible();
   await expect(page.getByTestId('patient-dialogue')).toContainText('kepala');
+  // Anamnesis → produk → informasi obat wajib → kasir.
+  await page.getByTestId('ask-untuk-siapa').click();
+  await expect(page.getByTestId('answer-untuk-siapa')).toBeVisible();
   await page.getByTestId('product-search').fill('Parasetamol 500');
   await page.getByTestId('add-pct-500').click();
+  const requiredPio = page.locator('[data-testid^="pio-"][data-required="true"]');
+  await expect(requiredPio.first()).toBeVisible();
+  for (const box of await requiredPio.all()) await box.check();
   await page.getByTestId('send-checkout').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('tutorial-card')).toContainText('pembayaran');

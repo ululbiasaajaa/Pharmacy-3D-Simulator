@@ -80,6 +80,8 @@ const TRACKED: (keyof GameStats)[] = [
   'fefoViolations',
   'perfectPrescriptions',
   'compoundingPerfect',
+  'otcCases',
+  'otcCasesTepat',
 ];
 
 export function lessonDef(id: string): LessonDef | undefined {
@@ -180,6 +182,11 @@ export function evaluateLesson(s: GameState) {
   if (def.setup === 'fefo' || fefo > 0) lines.push(fefo === 0 ? 'FEFO diterapkan dengan benar.' : `FEFO tidak diterapkan pada ${fefo} item. Pilih batch yang kedaluwarsa paling dekat.`);
   if (delta('perfectPrescriptions') > 0) lines.push('Resep dilayani dengan skor sempurna.');
   if (delta('compoundingPerfect') > 0) lines.push('Racikan bernilai sempurna.');
+  const cases = delta('otcCases');
+  if (cases > 0) {
+    const tepat = delta('otcCasesTepat');
+    lines.push(tepat === cases ? 'Kasus swamedikasi dinilai Tepat.' : `${tepat} dari ${cases} kasus swamedikasi dinilai Tepat. Tinjau umpan balik kasus untuk melihat yang terlewat.`);
+  }
   lines.push(`Sumber: ${def.source}`);
   const score = Math.max(0, 100 - errors * 20 - fefo * 10);
   s.lessons.completed = [...new Set([...s.lessons.completed, def.id])];

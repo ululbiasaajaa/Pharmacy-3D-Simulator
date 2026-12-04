@@ -29,6 +29,28 @@ const WRONG_PIO_PENALTY = 5;
 
 const GIVES: ReadonlySet<OtcDecision> = new Set(['beri', 'beri-dan-rujuk']);
 
+/** Apakah keputusan menyerahkan obat (pasien menuju kasir). */
+export function decisionGivesMedicine(d: OtcDecision): boolean {
+  return GIVES.has(d);
+}
+
+/** Label keputusan kasus untuk antarmuka dan evaluasi. */
+export const OTC_DECISION_LABELS: Record<OtcDecision, string> = {
+  beri: 'Beri obat',
+  'beri-dan-rujuk': 'Beri obat dan sarankan ke dokter',
+  'saran-nonobat': 'Beri saran tanpa obat',
+  rujuk: 'Rujuk ke dokter',
+  tolak: 'Tolak permintaan',
+};
+
+/** Label predikat penilaian kasus. */
+export const CASE_PREDIKAT_LABELS: Record<CasePredikat, string> = {
+  tepat: 'Tepat',
+  'kurang-tepat': 'Kurang tepat',
+  'tidak-tepat': 'Tidak tepat',
+  berbahaya: 'Berbahaya',
+};
+
 export function findCase(complaintId: string, variantId: string): { complaint: OtcComplaint; variant: OtcVariant } | undefined {
   const complaint = OTC_COMPLAINTS.find((c) => c.id === complaintId);
   const variant = complaint?.varian.find((v) => v.id === variantId);
