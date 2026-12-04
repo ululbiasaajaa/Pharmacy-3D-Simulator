@@ -1,6 +1,6 @@
 # Status Proyek — Pharmacy 3D Simulator
 
-_Terakhir diperbarui: 2026-10-03 (fase kualitas kendaraan & konsistensi visual kawasan selesai)_
+_Terakhir diperbarui: 2026-12-03 (audit pengembangan + perbaikan cepat kuis & peracikan)_
 
 ## Ringkasan
 
@@ -19,6 +19,30 @@ Semua milestone M0–M8 telah diimplementasikan dan diuji. Game dapat dimainkan 
 | M6 Progres | ✅ Selesai | 13 peningkatan/perluasan berefek nyata & tampil di 3D, 19 misi, 7 event, reputasi, 18 pencapaian, fitur terbuka per level. |
 | M7 Mode & penyimpanan | ✅ Selesai | Karier/Pembelajaran (6 pelajaran)/Tantangan (5); IndexedDB 3 slot + autosave + ekspor/impor; Zod; migrasi; pengaturan lengkap. |
 | M8 Integrasi & penyempurnaan | ✅ Selesai | Audio prosedural, animasi NPC/pintu/kas, keseimbangan tempo, dokumentasi, uji lengkap. |
+
+## Perbaikan cepat: kuis & peracikan (2026-12-03) — SELESAI
+
+Proyek 1 dari urutan di [AUDIT_2026-12.md](AUDIT_2026-12.md) bagian D (tujuan game: alat belajar farmasi). Desain: `docs/superpowers/specs/2026-12-03-perbaikan-cepat-design.md` · rencana: `docs/superpowers/plans/2026-12-03-perbaikan-cepat.md`.
+
+| # | Temuan | Status |
+|---|---|---|
+| Q1 | Jawaban benar kelima pertanyaan informasi selalu opsi pertama dan opsi tidak diacak | ✅ Opsi diacak per pasien (deterministik dari id pasien + id topik; format simpanan tidak berubah) |
+| R1 | Gerus & campur masing-masing 10 ketukan (±40 detik per racikan), hanya melatih refleks, bisa diakali klik cepat | ✅ 4 ketukan, penanda 1,2 detik per bolak-balik, anti-spam 0,5 detik |
+| R2 | Teknik farmasi saat meracik belum dinilai | ✅ 6 pertanyaan teknik (2 per racikan); −15 bila salah, tidak kritis; penjelasan langsung tampil |
+
+**Perubahan kode**
+- `src/domain/optionOrder.ts`: permutasi deterministik dari seed string (FNV-1a + mulberry32), dipakai kuis informasi dan pertanyaan teknik.
+- `src/domain/rhythm.ts`: aturan ritme murni (`RHYTHM`, `markerPos`, `scoreTap`, `acceptTap`).
+- `src/data/recipes.ts`: `techniqueChecks` untuk salep ZnO, bedak salisil, dan puyer vitamin C. **Isi teknik perlu ditinjau pengguna** (mahasiswa farmasi).
+- `src/domain/compounding.ts`: penilaian teknik (`TECHNIQUE_PENALTY = 15`).
+- `src/components/panels/TechniqueQuestion.tsx` + Workbench di `CompoundingPanel.tsx`: pertanyaan tampil sebelum stasiun gerus/campur/bagi; opsi dikunci setelah dijawab; "Ulangi dari awal" menghapus jawaban.
+
+**Tes baru:** unit `optionOrder` (3), `rhythm` (5), pertanyaan teknik di `compounding.test.ts` (4); komponen kuis informasi (1) dan peracikan `compounding.test.tsx` (3).
+
+**Hasil uji:**
+- Otomatis: typecheck & lint bersih · Vitest 148/148 (20 berkas) · build OK · E2E Playwright 2/2.
+- Manual di browser (Mode Pembelajaran): pada 5 pasien informasi, jawaban benar tampil di posisi 1, 1, 2, 3, 1, dan "Tepat." muncul. Pada racikan ZnO, pertanyaan teknik muncul sebelum gerus dan opsinya terkunci setelah dijawab; 10 klik cepat hanya terhitung 1/4; 4 ketukan selesai dalam 4,0 detik.
+- Catatan: peringatan `THREE_CJS_DEPRECATED` di keluaran Vitest sudah ada sebelumnya dan tidak berasal dari perubahan ini.
 
 ## Fase kualitas kendaraan & konsistensi visual kawasan (2026-10-02) — SELESAI
 
@@ -367,6 +391,8 @@ Lihat [ARCHITECTURE.md](ARCHITECTURE.md#keputusan-teknis-penting). Ringkas: doma
 - Hari permainan dimulai Senin, 5 Januari 2026 (kalender simulasi).
 
 ## Langkah berikutnya yang disarankan
+
+> **Urutan terbaru (2026-12-03):** lihat [AUDIT_2026-12.md](AUDIT_2026-12.md) bagian D. Proyek 1 (perbaikan cepat) selesai; berikutnya Proyek 2 — inti belajar (swamedikasi berbasis anamnesis, golongan obat, perluasan konten, buku referensi, evaluasi akhir hari). Daftar di bawah adalah saran lama yang masih berlaku.
 
 1. Uji bermain manual dengan mouse/keyboard di GPU nyata untuk menyetel sensitivitas, kecepatan gerak, dan tempo kedatangan pasien. Sekalian nilai visual revisi 2 dari sudut pandang farmasi: kesesuaian seragam, dokumen izin, dan brosur.
 2. Lengkapi terjemahan bahasa Inggris untuk panel simulasi.

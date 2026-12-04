@@ -22,6 +22,7 @@ import { acceptCompoundingRequest, declineCompoundingRequest, findRecipe, missin
 import { stockOf } from '@/domain/inventory';
 import { isFeatureUnlocked } from '@/domain/progression';
 import { tutorialSignal } from '@/domain/guidance';
+import { optionOrder } from '@/domain/optionOrder';
 import { CATEGORY_LABELS as MED_CATEGORY, INFO_TOPICS, SYMPTOM_PRODUCTS } from '@/data/medicines';
 import { formatMoney } from '@/domain/time';
 import { patientFarewell, patientLine } from '@/services/ai/aiService';
@@ -249,12 +250,13 @@ function InfoService({ p }: { p: Patient }) {
       {fb.node}
       <p className="mb-2 text-sm font-medium">“{topic.question}”</p>
       <div className="flex flex-col gap-2">
-        {topic.options.map((o, i) => (
-          <Button key={o} className="justify-start text-left" onClick={() => {
-            const r = act((s) => answerInfo(s, p.id, i));
+        {/* Urutan opsi diacak per pasien agar jawaban tidak bisa ditebak dari posisinya. */}
+        {optionOrder(p.id + topic.id, topic.options.length).map((orig, pos) => (
+          <Button key={orig} className="justify-start text-left" data-testid={`info-option-${pos}`} onClick={() => {
+            const r = act((s) => answerInfo(s, p.id, orig));
             if (r?.ok) fb.setMsg({ tone: r.value!.correct ? 'success' : 'error', text: `${r.value!.correct ? 'Tepat.' : 'Kurang tepat.'} ${r.value!.explanation}` });
           }}>
-            {o}
+            {topic.options[orig]}
           </Button>
         ))}
       </div>

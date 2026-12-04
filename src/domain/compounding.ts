@@ -5,8 +5,11 @@ import { consumeBatch, selectFEFO, stockOf, usableBatches } from './inventory';
 import { findPatient } from './patients';
 import { openSale, recalcSale } from './pos';
 import { addReputation, addXp, finishPatient, isFeatureUnlocked } from './progression';
-import { RECIPES } from '@/data/recipes';
+import { RECIPES, STEP_LABELS } from '@/data/recipes';
 import type { CompoundingAttempt, CompoundingOrder, CompoundingRecipe, GameState } from './types';
+
+/** Pengurangan nilai per pertanyaan teknik yang salah atau tidak dijawab. */
+export const TECHNIQUE_PENALTY = 15;
 
 export function findRecipe(id: string): CompoundingRecipe | undefined {
   return RECIPES.find((r) => r.id === id);
@@ -143,6 +146,13 @@ export function evaluateCompounding(recipe: CompoundingRecipe, attempt: Compound
   if (attempt.labelText.trim() !== recipe.labelInstructions) {
     score -= 15;
     feedback.push('Etiket tidak sesuai instruksi skenario.');
+  }
+  // Pertanyaan teknik: salah atau tidak dijawab mengurangi nilai, tetapi tidak menggagalkan racikan.
+  for (const c of recipe.techniqueChecks ?? []) {
+    if (attempt.techniqueAnswers?.[c.id] !== c.correct) {
+      score -= TECHNIQUE_PENALTY;
+      feedback.push(`Teknik "${STEP_LABELS[c.step]}" kurang tepat: ${c.explanation}`);
+    }
   }
   score = Math.max(0, Math.min(100, score));
   const passed = !critical && score >= 60;
