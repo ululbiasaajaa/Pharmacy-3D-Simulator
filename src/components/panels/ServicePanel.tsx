@@ -215,7 +215,13 @@ export function ServicePanel({ initialTab }: { initialTab?: string }) {
   const [tab, setTab] = useState<'current' | 'queue'>(initialTab === 'queue' ? 'queue' : 'current');
   const fb = useFeedback();
   // Tetap tampilkan pasien yang baru selesai dilayani agar hasil (skor/validasi) terbaca.
-  const [viewId, setViewId] = useState<string | null>(game.activePatientId);
+  // Saat dibuka ulang di Mode Pembelajaran, kembali ke kasus terakhir agar umpan baliknya masih terbaca.
+  const [viewId, setViewId] = useState<string | null>(() => {
+    if (game.activePatientId) return game.activePatientId;
+    if (game.mode !== 'learning') return null;
+    const last = [...game.caseLog].reverse().find((r) => r.handledBy === 'player' && r.complaintId !== null && r.patientId);
+    return last?.patientId && findPatient(game, last.patientId) ? last.patientId : null;
+  });
   useEffect(() => {
     if (game.activePatientId) setViewId(game.activePatientId);
   }, [game.activePatientId]);

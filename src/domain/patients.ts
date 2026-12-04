@@ -344,6 +344,7 @@ export function recordPurchaseViolations(
   if (!violations.length) return;
   reportViolations(s, violations);
   recordCase(s, {
+    patientId: p.id,
     patientName: p.name,
     age: p.age,
     gender: p.gender,

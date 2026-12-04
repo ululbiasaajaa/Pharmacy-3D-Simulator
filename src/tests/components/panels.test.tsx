@@ -165,7 +165,22 @@ describe('Layar pelayanan obat bebas (kasus swamedikasi)', () => {
     checkRequiredPio();
     fireEvent.click(screen.getByTestId('send-checkout'));
     const feedback = screen.getByTestId('case-feedback');
-    expect(feedback).toHaveTextContent(/Predikat: Tepat/);
+    expect(feedback).toHaveTextContent(/Tepat/);
+    const rec = useGame.getState().game!.caseLog[0];
+    expect(feedback).toHaveTextContent(rec.evaluation.penjelasan);
+  });
+
+  it('Mode Pembelajaran: umpan balik bertahan saat panel ditutup lalu dibuka lagi', () => {
+    serveCase('sakit-kepala', 'sakit-kepala-dewasa', 'learning');
+    const first = render(<ServicePanel />);
+    fireEvent.click(screen.getByTestId('ask-tanda-bahaya'));
+    addProduct('pct-500', 'Parasetamol 500');
+    checkRequiredPio();
+    fireEvent.click(screen.getByTestId('send-checkout'));
+    expect(screen.getByTestId('case-feedback')).toHaveTextContent(/Tepat/);
+    first.unmount();
+    render(<ServicePanel />);
+    expect(screen.getByTestId('case-feedback')).toHaveTextContent(/Tepat/);
   });
 
   it('varian rujuk: memilih rujuk lalu konfirmasi membuat pasien pulang', () => {
@@ -188,7 +203,7 @@ describe('Layar pelayanan obat bebas (kasus swamedikasi)', () => {
     expect(screen.queryByText(/tidak bergantung pada ketersediaan/)).toBeNull();
     expect(patientById(id).status).toBe('done');
     expect(useGame.getState().game!.caseLog).toHaveLength(1);
-    expect(screen.getByTestId('case-feedback')).toHaveTextContent(/Predikat: .*seharusnya: Rujuk ke dokter/);
+    expect(screen.getByTestId('case-feedback')).toHaveTextContent(/seharusnya: Rujuk ke dokter/);
   });
 
   it('kasus permintaan menyediakan pilihan tolak', () => {

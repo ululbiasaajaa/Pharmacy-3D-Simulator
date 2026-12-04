@@ -244,6 +244,8 @@ export interface CaseRecord {
   id: string;
   day: number;
   at: AbsMinute;
+  /** Id pasien yang dilayani (opsional: catatan lama tidak memilikinya). */
+  patientId?: string;
   patientName: string;
   age: number;
   gender: 'L' | 'P';

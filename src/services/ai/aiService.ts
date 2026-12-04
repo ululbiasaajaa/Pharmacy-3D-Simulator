@@ -201,6 +201,15 @@ export function tutorHint(s: GameState): Promise<AiText> {
 
 // ------------------------------------------------------------------ Ulasan performa
 
+function caseCounts(r: DailyReport) {
+  const cases = r.caseReviews ?? [];
+  return {
+    total: cases.length,
+    tepat: cases.filter((c) => c.evaluation.predikat === 'tepat').length,
+    berbahaya: cases.filter((c) => c.evaluation.predikat === 'berbahaya').length,
+  };
+}
+
 /** Ringkasan performa yang SEPENUHNYA dihitung dari laporan harian yang tersimpan. */
 export function localReview(r: DailyReport): string {
   const parts: string[] = [];
@@ -211,12 +220,20 @@ export function localReview(r: DailyReport): string {
   const repDelta = r.reputationEnd - r.reputationStart;
   parts.push(`Reputasi ${repDelta >= 0 ? 'naik' : 'turun'} ${Math.abs(repDelta).toFixed(1)} poin.`);
   if (r.nonCashLosses > 0) parts.push(`Kerugian stok (kedaluwarsa/rusak): ${formatMoney(r.nonCashLosses)}.`);
+  const k = caseCounts(r);
+  if (k.total > 0) {
+    parts.push(`Dari ${k.total} kasus pelayanan, ${k.tepat} kasus tepat.`);
+    if (k.berbahaya > 0) parts.push(`${k.berbahaya} kasus berbahaya — tidak apa-apa, pelajari pembahasannya di tab Evaluasi pelayanan agar besok lebih aman.`);
+    else if (k.tepat === k.total) parts.push('Pertahankan kebiasaan anamnesis yang baik.');
+  }
   return parts.join(' ');
 }
 
 export function performanceReview(r: DailyReport): Promise<AiText> {
   const local = localReview(r);
-  const facts = `pasien dilayani ${r.patientsServed}; pasien pergi ${r.patientsLeft}; transaksi ${r.salesCount}; resep ${r.prescriptionsDispensed}; racikan ${r.compoundingDone}; kesalahan ${r.errors}; rata-rata tunggu ${Math.round(r.avgWaitMinutes)} menit; laba ${formatMoney(r.profit)}; perubahan reputasi ${(r.reputationEnd - r.reputationStart).toFixed(1)}`;
+  const k = caseCounts(r);
+  const kasus = k.total > 0 ? `; kasus pelayanan ${k.total}; kasus tepat ${k.tepat}; kasus berbahaya ${k.berbahaya}` : '';
+  const facts = `pasien dilayani ${r.patientsServed}; pasien pergi ${r.patientsLeft}; transaksi ${r.salesCount}; resep ${r.prescriptionsDispensed}; racikan ${r.compoundingDone}; kesalahan ${r.errors}; rata-rata tunggu ${Math.round(r.avgWaitMinutes)} menit; laba ${formatMoney(r.profit)}; perubahan reputasi ${(r.reputationEnd - r.reputationStart).toFixed(1)}${kasus}`;
   return withFallback('review', { facts }, local);
 }
 

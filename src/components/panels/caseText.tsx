@@ -19,6 +19,17 @@ export const PREDIKAT_TONE: Record<CasePredikat, "success" | "warn" | "error"> =
     berbahaya: "error",
   };
 
+/** Nada lencana (Badge) turunan dari nada predikat, agar hanya ada satu pemetaan predikat → warna. */
+export const BADGE_TONE = {
+  success: "green",
+  warn: "amber",
+  error: "red",
+} as const;
+
+export function predikatBadgeTone(p: CasePredikat) {
+  return BADGE_TONE[PREDIKAT_TONE[p]];
+}
+
 export function questionLabel(
   id: AnamnesisQuestionId,
   complaint?: OtcComplaint,

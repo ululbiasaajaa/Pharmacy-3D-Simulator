@@ -1,7 +1,11 @@
 import { Badge, Button, Callout, Empty } from "@/components/ui/primitives";
 import { useUi } from "@/stores/uiStore";
 import { useGameState } from "./shared";
-import { EvaluationDetails, PREDIKAT_TONE } from "./caseText";
+import {
+  EvaluationDetails,
+  PREDIKAT_TONE,
+  predikatBadgeTone,
+} from "./caseText";
 import {
   CASE_PREDIKAT_LABELS,
   findCase,
@@ -60,18 +64,7 @@ function Summary({ records }: { records: CaseRecord[] }) {
         {PREDIKAT_ORDER.map((p) => {
           const n = records.filter((r) => r.evaluation.predikat === p).length;
           return (
-            <Badge
-              key={p}
-              tone={
-                n === 0
-                  ? "slate"
-                  : p === "tepat"
-                    ? "green"
-                    : p === "kurang-tepat"
-                      ? "amber"
-                      : "red"
-              }
-            >
+            <Badge key={p} tone={n === 0 ? "slate" : predikatBadgeTone(p)}>
               {CASE_PREDIKAT_LABELS[p]}: {n}
             </Badge>
           );
@@ -102,9 +95,11 @@ function Summary({ records }: { records: CaseRecord[] }) {
   );
 }
 
-function CaseCard({ r }: { r: CaseRecord }) {
+/** Kartu satu kasus: dipakai evaluasi akhir hari dan umpan balik langsung Mode Pembelajaran. */
+export function CaseCard({ record: r }: { record: CaseRecord }) {
   const game = useGameState();
   const openPanel = useUi((s) => s.openPanel);
+  const plain = r.complaintId === null;
   const kasus =
     r.complaintId && r.variantId
       ? findCase(r.complaintId, r.variantId)
@@ -122,25 +117,20 @@ function CaseCard({ r }: { r: CaseRecord }) {
           {r.patientName}, {r.age} th
           <span className="text-muted font-normal">
             {" "}
-            · {kasus ? kasus.complaint.label : "Pembelian biasa"}
+            ·{" "}
+            {plain
+              ? "Pembelian biasa"
+              : (kasus?.complaint.label ?? "Kasus swamedikasi")}
           </span>
         </div>
-        <Badge
-          tone={
-            e.predikat === "tepat"
-              ? "green"
-              : e.predikat === "kurang-tepat"
-                ? "amber"
-                : "red"
-          }
-        >
+        <Badge tone={predikatBadgeTone(e.predikat)}>
           {CASE_PREDIKAT_LABELS[e.predikat]}
         </Badge>
       </header>
       <div className="text-muted text-xs">
         Dilayani: {r.handledBy === "player" ? "kamu" : r.handledByName}
       </div>
-      {kasus && (
+      {!plain && (
         <div className="text-xs">
           Yang kamu lakukan: <strong>{OTC_DECISION_LABELS[r.decision]}</strong>
           {r.items.length > 0 && (
@@ -159,13 +149,13 @@ function CaseCard({ r }: { r: CaseRecord }) {
       )}
       <Callout
         tone={PREDIKAT_TONE[e.predikat]}
-        title={kasus ? `Nilai ${e.score}` : "Pelanggaran aturan golongan"}
+        title={plain ? "Pelanggaran aturan golongan" : `Nilai ${e.score}`}
       >
         <EvaluationDetails
           evaluation={e}
           complaint={kasus?.complaint}
           game={game}
-          plain={!kasus}
+          plain={plain}
         />
       </Callout>
       <div className="flex flex-wrap gap-1.5">
@@ -193,7 +183,7 @@ export function CaseReview({ records }: { records: CaseRecord[] }) {
     <div className="space-y-3" data-testid="case-review">
       <Summary records={records} />
       {records.map((r) => (
-        <CaseCard key={r.id} r={r} />
+        <CaseCard key={r.id} record={r} />
       ))}
     </div>
   );

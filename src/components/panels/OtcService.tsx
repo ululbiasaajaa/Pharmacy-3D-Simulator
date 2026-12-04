@@ -3,16 +3,17 @@ import { act } from '@/stores/gameStore';
 import { Badge, Button, Callout, Empty, NumberStepper, inputClass } from '@/components/ui/primitives';
 import { GolonganBadge } from '@/components/ui/GolonganBadge';
 import { useFeedback, useGameState } from './shared';
-import { EvaluationDetails, PREDIKAT_TONE, questionLabel } from './caseText';
+import { questionLabel } from './caseText';
+import { CaseCard } from './CaseReview';
 import { addToPatientCart, declineOtc, sendToCheckout } from '@/domain/patients';
 import { removeSaleItem, setSaleItemQty } from '@/domain/pos';
 import { stockOf } from '@/domain/inventory';
 import { tutorialSignal } from '@/domain/guidance';
-import { answerFor, askAnamnesis, CASE_PREDIKAT_LABELS, counselingOptions, decideOtc, decisionGivesMedicine, findCase, OTC_DECISION_LABELS, requiredPio } from '@/domain/otcCases';
+import { answerFor, askAnamnesis, counselingOptions, decideOtc, decisionGivesMedicine, findCase, OTC_DECISION_LABELS, requiredPio } from '@/domain/otcCases';
 import { CATEGORY_LABELS as MED_CATEGORY } from '@/data/medicines';
-import { ANAMNESIS_QUESTIONS, type OtcComplaint } from '@/data/otcCases';
+import { ANAMNESIS_QUESTIONS } from '@/data/otcCases';
 import { formatMoney } from '@/domain/time';
-import type { AnamnesisQuestionId, CaseEvaluation, GameState, OtcDecision, Patient } from '@/domain/types';
+import type { AnamnesisQuestionId, GameState, OtcDecision, Patient } from '@/domain/types';
 
 /**
  * Layar pelayanan obat bebas: anamnesis → keputusan → produk → informasi obat → kasir.
@@ -135,18 +136,6 @@ function Cart({ game, saleId }: { game: GameState; saleId?: string }) {
   );
 }
 
-/** Umpan balik langsung Mode Pembelajaran setelah kasus diputuskan. */
-function CaseFeedback({ evaluation, complaint, game }: { evaluation: CaseEvaluation; complaint?: OtcComplaint; game: GameState }) {
-  const e = evaluation;
-  return (
-    <div className="mb-3" data-testid="case-feedback">
-      <Callout tone={PREDIKAT_TONE[e.predikat]} title={`Predikat: ${CASE_PREDIKAT_LABELS[e.predikat]} · nilai ${e.score}`}>
-        <EvaluationDetails evaluation={e} complaint={complaint} game={game} />
-      </Callout>
-    </div>
-  );
-}
-
 export function OtcService({ p }: { p: Patient }) {
   const game = useGameState();
   const fb = useFeedback();
@@ -154,7 +143,9 @@ export function OtcService({ p }: { p: Patient }) {
   const [decision, setDecision] = useState<OtcDecision | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
   const [lastAsked, setLastAsked] = useState<AnamnesisQuestionId | null>(null);
-  const [evaluation, setEvaluation] = useState<CaseEvaluation | null>(null);
+
+  // Umpan balik Mode Pembelajaran diturunkan dari catatan kasus agar bertahan saat panel dibuka ulang.
+  const record = [...game.caseLog].reverse().find((r) => r.patientId === p.id && r.complaintId !== null);
 
   const sale = p.saleId ? game.sales.find((x) => x.id === p.saleId && x.status === 'open') : undefined;
   const cartIds = sale?.items.filter((i) => i.qty > 0).map((i) => i.medicineId) ?? [];
@@ -174,7 +165,11 @@ export function OtcService({ p }: { p: Patient }) {
     return (
       <div>
         {fb.node}
-        {learning && evaluation && <CaseFeedback evaluation={evaluation} complaint={kasus?.complaint} game={game} />}
+        {learning && record && (
+          <div className="mb-3" data-testid="case-feedback">
+            <CaseCard record={record} />
+          </div>
+        )}
       </div>
     );
   }
@@ -185,10 +180,7 @@ export function OtcService({ p }: { p: Patient }) {
     else fb.show(r);
   };
 
-  const finish = (r: ReturnType<typeof decideOtc> | undefined) => {
-    if (r?.ok && r.value) setEvaluation(r.value);
-    fb.show(r);
-  };
+  const finish = (r: ReturnType<typeof decideOtc> | undefined) => fb.show(r);
 
   const pio = () => {
     const ids = new Set(options.map((o) => o.id));
@@ -342,7 +334,6 @@ export function OtcService({ p }: { p: Patient }) {
                 variant="danger"
                 onClick={() => {
                   const r = act((s) => declineOtc(s, p.id, { pio: pio() }));
-                  if (r?.ok && r.value?.evaluation) setEvaluation(r.value.evaluation);
                   fb.show(r, 'Pasien dipersilakan pergi.');
                 }}
                 data-testid="decline-otc"

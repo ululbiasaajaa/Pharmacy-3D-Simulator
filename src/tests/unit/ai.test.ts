@@ -11,6 +11,8 @@ import {
 } from '@/services/ai/aiService';
 import { spawnPatient } from '@/domain/patients';
 import { closeDay } from '@/domain/simulation';
+import { recordCase } from '@/domain/caseLog';
+import { evaluateOtcCase, findCase } from '@/domain/otcCases';
 import { newState } from '../helpers';
 
 afterEach(() => {
@@ -110,5 +112,44 @@ describe('Layanan AI opsional', () => {
   it('petunjuk tutor lokal berbasis kondisi permainan', () => {
     const s = newState('career');
     expect(localTutorHint(s)).toMatch(/buka apotek/i);
+  });
+
+  describe('ulasan kasus', () => {
+    function reportWithCases(predikat: Array<'tepat' | 'berbahaya'>) {
+      const s = newState('career', { open: true });
+      s.nextPatientAt = Number.POSITIVE_INFINITY;
+      const c = findCase('sakit-kepala', 'sakit-kepala-dewasa')!;
+      for (const p of predikat) {
+        const evaluation = { ...evaluateOtcCase({ complaint: c.complaint, variant: c.variant, asked: [], decision: 'beri', items: [], pio: [], violations: [] }), predikat: p };
+        recordCase(s, { patientName: 'Uji', age: 30, gender: 'L', complaintId: c.complaint.id, variantId: c.variant.id, handledBy: 'player', handledByName: 'Uji', asked: [], decision: 'beri', items: [], pio: [], evaluation });
+      }
+      closeDay(s);
+      return s.reports[0];
+    }
+
+    it('ulasan lokal menyebut jumlah kasus tepat dan berbahaya secara suportif', () => {
+      const text = localReview(reportWithCases(['tepat', 'tepat', 'berbahaya']));
+      expect(text).toMatch(/2 kasus tepat/);
+      expect(text).toMatch(/1 kasus berbahaya/);
+    });
+
+    it('tanpa kasus berbahaya tidak menyebut "berbahaya"; laporan lama tanpa caseReviews tetap valid', () => {
+      expect(localReview(reportWithCases(['tepat']))).not.toMatch(/berbahaya/);
+      const r = { ...reportWithCases([]), caseReviews: undefined };
+      expect(() => localReview(r)).not.toThrow();
+      expect(localReview(r)).not.toMatch(/kasus/);
+    });
+
+    it('konteks AI memuat jumlah kasus tepat dan berbahaya', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) }));
+      await checkAiAvailable();
+      const fetchSpy = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ text: 'Kerja bagus hari ini.', source: 'ai' }) });
+      vi.stubGlobal('fetch', fetchSpy);
+      setAiEnabled(true);
+      await performanceReview(reportWithCases(['tepat', 'berbahaya']));
+      const body = JSON.parse(fetchSpy.mock.calls[0][1].body as string);
+      expect(body.context.facts).toMatch(/kasus tepat 1/);
+      expect(body.context.facts).toMatch(/kasus berbahaya 1/);
+    });
   });
 });

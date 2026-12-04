@@ -236,6 +236,7 @@ export function gradePlayerCase(
   const asked = by?.asked ?? p.asked ?? [];
   const evaluation = evaluateOtcCase({ complaint: c.complaint, variant: c.variant, asked, ...input });
   recordCase(s, {
+    patientId: p.id,
     patientName: p.name,
     age: p.age,
     gender: p.gender,
