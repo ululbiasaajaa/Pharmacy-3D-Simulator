@@ -37,6 +37,15 @@ export type DosageForm =
   | 'cairan'
   | 'alat';
 
+/** Penggolongan obat Indonesia; `non-obat` untuk alat kesehatan, bahan racik, dan produk di luar penggolongan. */
+export type Golongan = 'bebas' | 'bebas-terbatas' | 'keras' | 'psikotropika' | 'narkotika' | 'non-obat';
+
+/** Tanda peringatan obat bebas terbatas (P1–P6). */
+export type PeringatanP = 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'P6';
+
+/** Status kejujuran isi edukatif: contoh simulasi, draf yang perlu ditinjau pengguna, atau sudah ditinjau. */
+export type ContentStatus = 'contoh-simulasi' | 'draf-tinjau' | 'ditinjau';
+
 export interface Medicine {
   id: string;
   name: string;
@@ -51,13 +60,42 @@ export interface Medicine {
   description: string;
   /** Volume penyimpanan per satuan (dipakai untuk kapasitas rak/gudang). */
   volume: number;
-  /** true = hanya boleh diserahkan dengan resep (dalam simulasi). */
+  /** true = hanya boleh diserahkan dengan resep. Selalu sama dengan `requiresPrescription(m)` (src/domain/golongan.ts). */
   prescriptionOnly: boolean;
   /** true = butuh penyimpanan dingin (lemari pendingin). */
   refrigerated: boolean;
   active: boolean;
+  golongan: Golongan;
+  /** Obat Wajib Apotek: obat keras yang boleh diserahkan apoteker tanpa resep. `maksQty` dalam satuan jual (`unit`). */
+  owa?: { daftar: string; maksQty: number; keterangan: string };
+  /** Obat-obat tertentu yang sering disalahgunakan (BPOM). */
+  oot?: boolean;
+  /** Mengandung prekursor farmasi. */
+  prekursor?: boolean;
+  /** Jumlah wajar per penyerahan (satuan jual) untuk OOT/prekursor. */
+  batasWajar?: number;
+  /** Tanda peringatan pada kemasan obat bebas terbatas. */
+  peringatan?: PeringatanP;
+  /** Sumber rujukan golongan/aturan (untuk ditinjau). */
+  rujukan?: string;
   /** Label kejujuran data edukatif. */
-  dataStatus: 'contoh-simulasi' | 'terverifikasi';
+  dataStatus: ContentStatus;
+}
+
+export type ViolationKind =
+  | 'keras-tanpa-resep'
+  | 'owa-lebih'
+  | 'oot-berlebih'
+  | 'prekursor-berlebih'
+  | 'psikotropika-narkotika-tanpa-resep'
+  | 'owa-oleh-asisten';
+
+/** Pelanggaran aturan golongan pada penyerahan tanpa resep. `qty`/`limit` dalam satuan jual. */
+export interface Violation {
+  kind: ViolationKind;
+  medicineId: string;
+  qty: number;
+  limit?: number;
 }
 
 export type StockLocation = 'shelf' | 'warehouse';

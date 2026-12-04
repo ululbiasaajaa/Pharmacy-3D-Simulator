@@ -5,7 +5,9 @@ import { BatchBadge, formatExpiry, SimNote, useGameState } from './shared';
 import { fefoSort, LOCATION_LABELS, stockOf } from '@/domain/inventory';
 import { CATEGORY_LABELS } from '@/data/medicines';
 import { formatMoney } from '@/domain/time';
-import type { MedicineCategory } from '@/domain/types';
+import type { ContentStatus, MedicineCategory } from '@/domain/types';
+
+const CONTENT_STATUS_LABEL: Record<ContentStatus, string> = { 'contoh-simulasi': 'Contoh simulasi', 'draf-tinjau': 'Draf, perlu ditinjau', ditinjau: 'Ditinjau' };
 
 export function CatalogPanel() {
   const game = useGameState();
@@ -64,7 +66,7 @@ export function CatalogPanel() {
                 <Badge>{CATEGORY_LABELS[med.category]}</Badge>
                 {med.prescriptionOnly && <Badge tone="blue">Hanya dengan resep</Badge>}
                 {med.refrigerated && <Badge tone="blue">Rantai dingin</Badge>}
-                <Badge tone="amber">{med.dataStatus === 'contoh-simulasi' ? 'Contoh simulasi' : 'Terverifikasi'}</Badge>
+                <Badge tone="amber">{CONTENT_STATUS_LABEL[med.dataStatus]}</Badge>
               </div>
               <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
                 <dt className="text-muted">Nama generik</dt>

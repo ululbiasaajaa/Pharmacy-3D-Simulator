@@ -66,11 +66,13 @@ function builtWithLevels(fn: (b: B) => ShelfLevel[]): { parts: BuiltPart[]; leve
 // ------------------------------------------------------------------ Penyaring isi rak (stabil, tingkat modul)
 
 const OTC_A = new Set<string>(['analgesik', 'antipiretik', 'batuk-pilek', 'antasida']);
-const isOtc = (m: Medicine) => !m.prescriptionOnly && !m.refrigerated && m.category !== 'bahan-racik';
+/** Obat keras (termasuk OWA), psikotropika, dan narkotika tidak dipajang di rak swalayan. */
+const isBehindCounter = (m: Medicine) => m.golongan === 'keras' || m.golongan === 'psikotropika' || m.golongan === 'narkotika';
+const isOtc = (m: Medicine) => !isBehindCounter(m) && !m.refrigerated && m.category !== 'bahan-racik';
 const isOtcA = (m: Medicine) => isOtc(m) && OTC_A.has(m.category);
 const isOtcB = (m: Medicine) => isOtc(m) && !OTC_A.has(m.category);
 const isDisplay = (m: Medicine) => isOtc(m) && (m.category === 'vitamin' || m.category === 'kesehatan-umum');
-const isRx = (m: Medicine) => m.prescriptionOnly && !m.refrigerated;
+const isRx = (m: Medicine) => isBehindCounter(m) && !m.refrigerated;
 /** Obat resep disusun alfabetis seperti di apotek: A–L di lemari kiri, M–Z di kanan. */
 const isRxAL = (m: Medicine) => isRx(m) && m.name.localeCompare('M', 'id') < 0;
 const isRxMZ = (m: Medicine) => isRx(m) && m.name.localeCompare('M', 'id') >= 0;

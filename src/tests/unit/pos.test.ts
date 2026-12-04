@@ -46,10 +46,12 @@ describe('Kasir', () => {
     expect(stockOf(s, 'pct-500', 'shelf')).toBe(stock);
   });
 
-  it('obat resep tidak dapat dijual bebas dan bahan racik tidak dijual', () => {
+  it('obat keras bisa ditambahkan (dinilai sebagai pelanggaran, bukan diblokir); bahan racik tidak dijual', () => {
     const s = newState('career', { open: true });
+    clearStock(s, 'amox-500');
+    addBatch(s, 'amox-500', 5, 100);
     const sale = openSale(s, { source: 'pos' });
-    expect(addSaleItem(s, sale.id, 'amox-500', 1).ok).toBe(false);
+    expect(addSaleItem(s, sale.id, 'amox-500', 1).ok).toBe(true);
     expect(addSaleItem(s, sale.id, 'zno', 1).ok).toBe(false);
   });
 

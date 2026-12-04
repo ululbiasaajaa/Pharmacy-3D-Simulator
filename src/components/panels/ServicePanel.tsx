@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { act } from '@/stores/gameStore';
 import { useUi } from '@/stores/uiStore';
 import { Badge, Button, Empty, Modal, NumberStepper, ProgressBar, Tabs, inputClass } from '@/components/ui/primitives';
+import { GolonganBadge } from '@/components/ui/GolonganBadge';
 import { useFeedback, useGameState, SimNote } from './shared';
 import { PrescriptionWizard } from './PrescriptionWizard';
 import {
@@ -94,13 +95,14 @@ function ProductPicker({ game, patient, onResult }: { game: GameState; patient: 
             <div key={m.id} className="flex items-center justify-between gap-2 rounded-lg border border-ink-700 px-2 py-1.5 text-sm">
               <div className="min-w-0">
                 <div className="truncate font-medium">
-                  {m.name} {m.prescriptionOnly && <Badge tone="blue">Resep</Badge>}
+                  {m.name} <GolonganBadge med={m} />
                 </div>
                 <div className="text-muted text-xs">
                   {MED_CATEGORY[m.category]} · {formatMoney(m.sellPrice)}/{m.unit} · rak {shelf}
+                  {m.prescriptionOnly && <span className="text-sky-300"> · perlu resep</span>}
                 </div>
               </div>
-              <Button size="sm" disabled={shelf <= 0 || m.prescriptionOnly} title={m.prescriptionOnly ? 'Hanya melalui resep' : shelf <= 0 ? 'Stok rak kosong' : undefined} onClick={() => onResult(act((s) => addToPatientCart(s, patient.id, m.id, qty)))} data-testid={`add-${m.id}`}>
+              <Button size="sm" disabled={shelf <= 0} title={shelf <= 0 ? 'Stok rak kosong' : undefined} onClick={() => onResult(act((s) => addToPatientCart(s, patient.id, m.id, qty)))} data-testid={`add-${m.id}`}>
                 + Tambah
               </Button>
             </div>

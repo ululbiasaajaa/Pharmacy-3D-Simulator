@@ -49,7 +49,10 @@ export function openSale(s: GameState, input: { patientId?: string; source: Sale
   return sale;
 }
 
-/** Menambah produk ke transaksi kasir (obat bebas). */
+/**
+ * Menambah produk ke transaksi kasir (penjualan bebas). Golongan obat TIDAK memblokir penyerahan:
+ * obat keras tanpa resep dinilai sebagai pelanggaran (`golonganViolations`), bukan ditolak kasir.
+ */
 export function addSaleItem(s: GameState, saleId: string, medicineId: string, qty = 1): Result<SaleTransaction> {
   const sale = findSale(s, saleId);
   if (!sale || sale.status !== 'open') return fail('Transaksi tidak aktif.');
@@ -57,7 +60,6 @@ export function addSaleItem(s: GameState, saleId: string, medicineId: string, qt
   const med = medicineById(s, medicineId);
   if (!med || !med.active) return fail('Produk tidak ditemukan atau tidak aktif.');
   if (med.category === 'bahan-racik') return fail('Bahan racik tidak dijual langsung.');
-  if (med.prescriptionOnly) return fail(`${med.name} hanya dapat diserahkan melalui pelayanan resep.`);
   if (!Number.isInteger(qty) || qty <= 0) return fail('Jumlah harus bilangan bulat positif.');
   const line = sale.items.find((i) => i.medicineId === medicineId);
   const newQty = (line?.qty ?? 0) + qty;
