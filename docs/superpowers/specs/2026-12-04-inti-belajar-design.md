@@ -1,6 +1,6 @@
 # Desain — Inti Belajar: Swamedikasi Berbasis Anamnesis, Golongan Obat, Buku Referensi, Evaluasi Akhir Hari
 
-_2026-12-04 · Proyek 2 dari urutan di `AUDIT_2026-12.md` bagian D · Ukuran: proyek · Status: menunggu persetujuan_
+_2026-12-04 · Proyek 2 dari urutan di `AUDIT_2026-12.md` bagian D · Ukuran: proyek · Status: menunggu persetujuan (pertanyaan pembangun sudah dijawab)_
 
 ## Tujuan & alasan
 
@@ -56,6 +56,7 @@ Cara bertanya juga sudah dipilih pengguna: **A — memilih pertanyaan sendiri da
   - `oot?: true`;
   - `prekursor?: true`;
   - `peringatan?: 'P1' | … | 'P6'` untuk obat bebas terbatas.
+- **Penyerahan tidak diblokir sistem (keputusan pengguna).** Pemblokiran obat resep di `addSaleItem` (`src/domain/pos.ts`) dilepas untuk penjualan bebas: pemain *bisa* menyerahkan obat keras tanpa resep atau OWA melebihi batas, dan hal itu tercatat sebagai **pelanggaran**. Seperti di apotek sungguhan, yang menahan adalah pengetahuan apoteker, bukan mesin kasir. Pemilih produk menampilkan logo golongan dan tanda "perlu resep" sebagai informasi, bukan larangan. Alur resep tidak berubah.
 - `prescriptionOnly` tetap ada demi kompatibilitas dan **diturunkan** dari golongan: keras tanpa OWA, psikotropika, dan narkotika → `true`. Satu fungsi murni menjadi satu-satunya sumber kebenaran.
 - `dataStatus` diperluas: `'contoh-simulasi' | 'draf-tinjau' | 'ditinjau'`. Setiap isi baru berstatus `draf-tinjau`.
 
@@ -74,14 +75,15 @@ Cara bertanya juga sudah dipilih pengguna: **A — memilih pertanyaan sendiri da
 Tag terstruktur kecil (mis. `hindari: ['hamil', 'tukak-lambung', 'anak<12']`) hanya dipakai untuk **memeriksa konsistensi** varian kasus dan untuk menyusun kalimat "mengapa obat X tidak tepat". Tag ini tidak menentukan jawaban benar.
 
 **c. Kasus swamedikasi (`src/data/otcCases.ts`, baru, menggantikan `SYMPTOM_PRODUCTS`)**
-- **Keluhan:** `id`, `label`, kalimat-kalimat keluhan pembuka, dan daftar varian.
+- **Keluhan:** `id`, `label`, kalimat-kalimat keluhan pembuka, `pioPengecoh[]` (pernyataan informasi yang **keliru** untuk keluhan ini, ditulis tangan dan ikut ditinjau, agar pengecoh tidak kebetulan benar), dan daftar varian.
 - **Varian:**
   - `id`, `bobot`, rentang umur, jenis kelamin (opsional);
   - **jawaban per pertanyaan anamnesis**: semua pertanyaan punya jawaban, dan yang netral memakai jawaban bawaan;
-  - `keputusan`: `'beri' | 'rujuk'`;
-  - `produkTepat[]` (ditulis tangan) dan `produkTidakTepat[]` beserta alasan singkat (opsional; selebihnya alasan diambil dari tag monografi);
+  - `keputusan`: `'beri' | 'rujuk' | 'beri-dan-rujuk' | 'saran-nonobat'`. Contoh `beri-dan-rujuk`: oralit lalu segera ke dokter. Contoh `saran-nonobat`: istirahat/kompres tanpa produk;
+  - `produk`: **kelompok wajib** (`string[][]`; dari tiap kelompok minimal satu produk, mis. diare = [[oralit]], luka = [[antiseptik], [plester, kasa]]) ditambah `opsional[]` (boleh ada, tidak wajib). Produk di luar kedua daftar dianggap tidak tepat;
+  - `produkTidakTepat[]` beserta alasan singkat (opsional; selebihnya alasan diambil dari tag monografi);
   - `pertanyaanKunci[]`: pertanyaan yang wajib ditanyakan untuk sampai ke keputusan yang benar, mis. kehamilan pada varian ibu hamil;
-  - `pioWajib[]` (id dari monografi);
+  - `pioWajib`: per produk yang diserahkan, id poin informasi dari monografi produk itu (bawaan: semua poin bertanda `wajib` di monografi), ditambah `saranWajib[]` untuk saran non-obat varian (mis. "perbanyak minum", "ke dokter bila > 3 hari");
   - `penjelasan`, `rujukan`, `status`.
 - **Contoh varian untuk "sakit kepala":** dewasa tanpa masalah · ibu hamil · riwayat maag · sedang minum obat pengencer darah · sakit kepala hebat mendadak dengan tensi tinggi (rujuk) · anak.
 
@@ -95,7 +97,10 @@ Tag terstruktur kecil (mis. `hindari: ['hamil', 'tukak-lambung', 'anak<12']`) ha
 7. Alergi obat?
 8. Ada tanda bahaya? (pertanyaan *red flag* yang disesuaikan per keluhan, mis. "demam lebih dari 3 hari?", "BAB berdarah?")
 
-**e. Permintaan produk berdasarkan nama** (±40% pasien obat bebas sekarang) tetap ada. Kini pasien bisa meminta obat keras non-OWA tanpa resep; tindakan yang benar adalah **menolak dan menyarankan ke dokter**. Permintaan OWA melebihi batas, atau OOT/prekursor dalam jumlah tak wajar, harus dibatasi jumlahnya.
+**e. Permintaan produk berdasarkan nama** (±40% pasien obat bebas sekarang) tetap ada, dalam dua bentuk (keputusan pengguna: "sebagian saja"):
+- **Kasus permintaan** (sebagian kecil, ±25% dari pasien yang menyebut nama): varian tulis tangan dengan struktur yang sama seperti varian keluhan, tetapi kalimat pembukanya meminta produk tertentu. Contoh: ibu hamil minta ibuprofen; orang yang minum obat lain minta antasida; minta amoksisilin tanpa resep (tolak, sarankan ke dokter); minta OWA melebihi batas; minta OOT dalam jumlah banyak.
+- **Pembelian biasa** (sisanya): seperti sekarang, tanpa penilaian klinis; hanya aturan golongan yang dinilai.
+- Keputusan `'tolak'` (tidak menyerahkan obat yang diminta, menyarankan ke dokter) tersedia untuk kasus permintaan.
 
 ### 2. Alur pelayanan (ServicePanel → `OtcService` ditulis ulang)
 1. Pasien menyampaikan keluhan pembuka.
@@ -104,7 +109,7 @@ Tag terstruktur kecil (mis. `hindari: ['hamil', 'tukak-lambung', 'anak<12']`) ha
    - **Beri obat:** pilih produk (pemilih produk yang ada, ditambah logo golongan dan peringatan P bila ada), lalu pilih **poin informasi obat** dari daftar (poin `pio` monografi produk terpilih ditambah beberapa pengecoh), lalu kirim ke kasir.
    - **Rujuk ke dokter:** pasien pulang tanpa membeli.
    - **Tolak:** untuk permintaan obat keras tanpa resep. Opsi "tidak tersedia" yang lama tetap ada untuk stok kosong.
-4. **Reaksi pasien langsung:** pasien percaya pada apoteker. Pasien membeli bila produk sesuai budget, sehingga kesalahan klinis tidak terungkap di tempat, seperti di dunia nyata. Pengecualian: pelanggaran aturan golongan langsung memberi peringatan (pasien pergi membawa obat keras tanpa resep = pelanggaran dan tercatat).
+4. **Reaksi pasien langsung:** pasien percaya pada apoteker. Pasien membeli bila produk sesuai budget, sehingga kesalahan klinis tidak terungkap di tempat, seperti di dunia nyata. Pengecualian: pelanggaran aturan golongan (obat keras tanpa resep, OWA melebihi batas, OOT/prekursor berlebihan) langsung memberi peringatan dan tercatat sebagai pelanggaran.
 5. **Hasil kasus** (`CaseRecord`) dicatat ke state: varian, pertanyaan yang diajukan, keputusan, produk, poin konseling, siapa yang melayani (pemain atau pegawai), dan penilaian per aspek.
 6. **Mode Pembelajaran:** hasil penilaian dan penjelasannya langsung tampil setelah kasus selesai, selain juga muncul di evaluasi akhir hari. Petunjuk "aturan simulasi menganggap sesuai…" yang lama dihapus, karena justru membocorkan jawaban.
 
@@ -113,7 +118,7 @@ Aspek yang dinilai:
 - **anamnesis:** apakah semua `pertanyaanKunci` sudah ditanyakan;
 - **keputusan:** beri, rujuk, atau tolak sudah tepat;
 - **pemilihan obat:** produk ada di `produkTepat`; produk di luar daftar itu tidak tepat, dan bila berbahaya bagi varian (tag monografi) diberi tanda **berbahaya**;
-- **aturan golongan:** obat keras tanpa resep, OWA melebihi batas, OOT/prekursor berlebihan;
+- **aturan golongan:** obat keras tanpa resep, OWA melebihi batas, OOT/prekursor berlebihan (berlaku juga untuk pembelian biasa);
 - **informasi obat:** `pioWajib` tersampaikan, dan tidak ada poin yang keliru.
 
 Hasilnya berupa nilai 0–100 dan predikat (Tepat / Kurang tepat / Tidak tepat / Berbahaya). Konsekuensi permainan diberikan saat **tutup hari**:
@@ -131,7 +136,7 @@ Asisten dan apoteker tetap melayani pasien obat bebas secara otomatis. Peluang b
 - **Benar:** memakai keputusan dan produk tepat varian (bila stok rak ada).
 - **Salah:** memilih produk tidak tepat dari keluhan yang sama, atau melewatkan rujukan.
 
-Kasus pegawai tercatat sebagai `CaseRecord` dengan nama pegawai dan ikut dibahas di evaluasi ("Rina memberi ibuprofen ke ibu hamil"). Asisten pelayanan (bukan apoteker) **tidak boleh** menyerahkan OWA. Bila kasus butuh OWA, pasien dikembalikan ke pemain, memakai mekanisme `blockedUntil` yang sudah ada untuk resep yang membuat apoteker ragu.
+Kasus pegawai tercatat sebagai `CaseRecord` dengan nama pegawai, memengaruhi reputasi seperti kasus pemain (tanpa XP), dan ikut dibahas di evaluasi ("Rina memberi ibuprofen ke ibu hamil"). Asisten pelayanan (bukan apoteker) **tidak boleh** menyerahkan OWA. Bila kasus butuh OWA, pasien dikembalikan ke pemain, memakai mekanisme `blockedUntil` yang sudah ada untuk resep yang membuat apoteker ragu.
 
 ### 5. Buku referensi (panel baru)
 - Bisa dibuka dari tablet/HUD dan dari dalam panel pelayanan, tanpa menutup kasus yang sedang berjalan.
@@ -154,7 +159,7 @@ Kasus pegawai tercatat sebagai `CaseRecord` dengan nama pegawai dan ikut dibahas
 - `DailyReport` diperluas dengan `caseReviews` (salinan ringkas `CaseRecord` hari itu) agar laporan hari lalu tetap bisa dibuka. Ulasan performa otomatis/AI yang ada tetap dipertahankan.
 
 ### 7. Cakupan konten gelombang 1
-- **Golongan dan monografi untuk semua produk yang ada** (38, termasuk keputusan pengguna soal Dekstrometorfan 15 mg tablet tunggal).
+- **Golongan dan monografi untuk semua produk yang ada** (38). **Dekstrometorfan 15 mg tablet tunggal diganti** (keputusan pengguna) dengan sediaan sirup kombinasi DMP yang masih beredar; golongan dan status OOT-nya ditinjau pengguna. Migrasi memindahkan stok `dmp-15` di simpanan lama ke produk pengganti.
 - **Produk baru seperlunya** agar setiap varian punya pilihan yang masuk akal (perkiraan ±15–25), mis. antidiare, laksatif, antimabuk, obat sariawan, antijamur topikal, dan beberapa OWA umum.
 - **Keluhan:** 8 yang ada ditambah ±4–6 keluhan baru (mis. diare, sembelit, nyeri otot/sendi, mabuk perjalanan, sariawan, panu/kurap), masing-masing **3–6 varian** (±40–60 varian).
 - **Pertanyaan informasi:** dari 5 menjadi ±20 (gaya PIO, opsi diacak seperti Proyek 1).
@@ -197,11 +202,17 @@ Kasus pegawai tercatat sebagai `CaseRecord` dengan nama pegawai dan ikut dibahas
 - Cara membangun kasus: 3 (varian tulis tangan + monografi bersama).
 - Rujukan: ISO, MIMS, DOEN.
 - Isi farmasi ditinjau pengguna.
+- Obat keras tanpa resep dan OWA melebihi batas **bisa** diserahkan, lalu tercatat sebagai pelanggaran (tidak diblokir sistem).
+- Pasien yang menyebut nama obat: hanya sebagian yang menjadi kasus dengan profil tersembunyi.
+- Dekstrometorfan 15 mg tablet tunggal diganti sediaan sirup kombinasi.
 
 ## Keputusan Claude (bisa dikoreksi)
 - Kesalahan klinis tidak terungkap langsung di mode Karier/Tantangan; dibahas di evaluasi akhir hari. Konsekuensi XP/reputasi diberikan saat tutup hari. Mode Pembelajaran memberi umpan balik langsung.
 - Pelanggaran aturan golongan langsung diberi peringatan.
 - Asisten pelayanan tidak menyerahkan OWA (hanya apoteker).
+- Bentuk jawaban benar: keputusan `beri` / `rujuk` / `beri-dan-rujuk` / `saran-nonobat` (+ `tolak` untuk kasus permintaan); produk berupa kelompok wajib + opsional; informasi wajib per produk dari monografi + saran non-obat per varian.
+- Pengecoh informasi obat ditulis tangan per keluhan (`pioPengecoh`) dan ikut ditinjau.
+- Kasus yang dilayani pegawai memengaruhi **reputasi** apotek sama seperti kasus pemain; **XP** hanya dari kasus pemain.
 - Konten gelombang 1 sesuai ukuran di bagian 7, bukan langsung target penuh audit.
 - Logo golongan hanya di UI pada proyek ini.
 
